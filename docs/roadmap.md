@@ -2,7 +2,7 @@
 
 The open TODO items, grouped by the release they're meant for. Finished items are in [done.md](done.md), and [CLAUDE.md](../CLAUDE.md) is the project's brief: a section named here (Components §1, "Signing, notarization, distribution") is CLAUDE.md's. An item cited by number that isn't here is in done.md.
 
-Items keep their numbers; a new one takes the next, from 94. When one is done, it moves to done.md, in number order, with what was built and how it was verified, and CLAUDE.md's list of open items changes with it. A review adds its findings here as a dated group, introduced by what it covered and how. Like CLAUDE.md, this file is public: keep personal details out of it.
+Items keep their numbers; a new one takes the next, from 95. When one is done, it moves to done.md, in number order, with what was built and how it was verified, and CLAUDE.md's list of open items changes with it. A review adds its findings here as a dated group, introduced by what it covered and how. Like CLAUDE.md, this file is public: keep personal details out of it.
 
 ## Next release
 
@@ -171,6 +171,16 @@ Items keep their numbers; a new one takes the next, from 94. When one is done, i
     - **Tailcat** stays later (item 37).
 
 ## Later
+
+### Peers' catalogs (llama-swap v276, 2026-11-28)
+
+<!-- Item 94 starts a list of its own. -->
+94. **llama-swap discovering a peer's models itself** (found 2026-11-28, reading llama-swap's v276 release notes; not decided). Since v276, a peer can advertise its models from its own `/v1/models` instead of the config listing each one. `peers.*.models` takes `add <regex>` and `remove <regex>` rules, applied in order, and an omitted list means all of them. A `peers.*.catalog` block sets the path, how often it's fetched, a limit, and whether a peer's own peers count. The list updates without a restart, keeping the last good one when a fetch fails. `GET /api/peers` lists the peers, and `POST /api/peers/{peer}/refresh` fetches again.
+    - **What it overlaps:** the Peers tab's Fetch Models and its ticks (items 38 and 88) do the same once, by hand, and the app requires at least one model per managed peer.
+    - **Questions for when it's taken up:**
+      - a per-peer choice between "these models" (today's list) and "everything it serves", with optional rules, for a llama-swap from v276 on;
+      - whether `llsl status`'s peer checks should use `/api/peers`;
+      - what an older llama-swap does with an empty `models` list: it refuses the config today, so the choice needs a version gate.
 
 ### Tailcat
 

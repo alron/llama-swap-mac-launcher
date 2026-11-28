@@ -20,7 +20,7 @@ The app doesn't include llama-swap; install that separately.
 ## Requirements
 
 - macOS 15 or later, Apple Silicon.
-- llama-swap v252 or later (tested with v271), and whatever its config runs
+- llama-swap v252 or later (tested with v277), and whatever its config runs
   (such as llama.cpp's `llama-server`). With Homebrew, as
   [llama-swap's README](https://github.com/mostlygeek/llama-swap/blob/main/README.md)
   describes:
@@ -628,10 +628,11 @@ The last three apply only while the first is ticked, as llama-swap requires.
 
 **This isn't a lock.** A page that isn't listed can't read llama-swap's
 replies, or send it JSON, but it can still send a simple request, such as
-an unload. API keys stop that; see [API keys](#api-keys). One exception: a
-browser that's logged in to llama-swap's UI may send that login along with
-another page's request, so on a Mac where the UI is used from a browser,
-keys don't fully protect against pages open in that same browser.
+an unload. API keys stop that; see [API keys](#api-keys). With a llama-swap
+older than v277 there's one exception: a browser that's logged in to its UI
+may send that login along with another page's request, so keys don't fully
+protect against pages open in that same browser. v277 and later refuse such
+requests.
 
 The app writes this to `security.yaml` in its config folder. Pages your own
 config lists in `security.cors.allowedOrigins` are allowed too, but a switch

@@ -5,6 +5,9 @@ not published; they're listed for people who had them.
 
 ## Unreleased
 
+- Tested with llama-swap v277. Its security fix (cross-site requests that
+  carry a browser's login are refused) closes the gap the README described
+  under Web pages, which now says so.
 - **HTTPS** (Settings → Security, off by default): llama-swap can serve
   HTTPS with a certificate and key you have, such as one from a public
   authority for a name on your network. It's offered while llama-swap
