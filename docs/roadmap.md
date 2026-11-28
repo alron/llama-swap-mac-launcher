@@ -14,6 +14,40 @@ Items keep their numbers; a new one takes the next, from 94. When one is done, i
     - **It decides nothing:** the suggestion is the Mac's memory less a reserve. It only shows in the Tweaks line, in `llsl status`, in the JSON's `defaultMB` and in the diagnostics.
     - **Decided (the maintainer):** drop it. "It doesn't buy anything keeping it there other than a number that may or may not be valid. The number we set, we absolutely can display." So: "Now macOS's default." in Tweaks, "macOS's default" in `llsl status`, no `defaultMB` in the JSON (the README's field list follows, and the changelog says so), and none in the diagnostics. Remove `noteDefault`, `GPUWorkingSetMB` and the Metal framework, if nothing else uses them.
 
+### HTTPS (the maintainer, 2026-11-28)
+
+<!-- Item 35 starts a list of its own: it follows 92. -->
+35. **HTTPS, with a certificate and key the user has** (the maintainer, 2026-10-18; decided 2026-11-28; for the next release). Some people want llama-swap on HTTPS, which the app refuses today (item 28). llama-swap reads `-tls-cert-file` and `-tls-key-file` once, at start, and then serves only HTTPS on the listen address; its own default port with TLS is 8443.
+    - **Only beyond this Mac, for now** (the maintainer): a certificate from a public authority can't name `localhost` or `127.0.0.1`, so HTTPS is offered only when llama-swap listens beyond this Mac (not on `127.0.0.1`, `::1` or `localhost`), until self-signed certificates come.
+    - **Settings → Security, a section of its own, under Web pages:**
+      - **Serve llama-swap over HTTPS**, greyed out while llama-swap listens on this Mac only, with the reason. Save refuses it with a loopback address, pointing to General.
+      - **Certificate** and **Private key**, each a path with **Choose…**, shown and saved with `~` (item 62).
+      - **Address for links:** empty means automatic, the placeholder showing what that is: this Mac's own hostname when the certificate covers it, otherwise the certificate's first name that isn't a wildcard. Typed, it's used as given (the maintainer: "more options for people to do things their weird own ways").
+      - **A status line** says what the app read: the name, the issuer, the expiry date, and the link that Open llama-swap UI will use.
+      - **Needs no managed config folder:** these are command-line flags, unlike Web pages.
+    - **Settings → General: the port as a field of its own,** beside the address (the maintainer). Ticking HTTPS changes port 8080 to 8443, and unticking changes 8443 back, at once, in the dialog. Any other port is the user's choice and is left alone. `prefs.json` keeps `listen` as one `host:port` string, so older versions still read it.
+    - **Checked at Save, refused:** a file that can't be read, a key that doesn't match the certificate (`tls.LoadX509KeyPair`), an expired certificate. llama-swap's `-validate` doesn't check TLS, so a bad pair would otherwise only show as llama-swap stopping at start.
+    - **Checked, warned in the status line:**
+      - a certificate file without its intermediates (one certificate, not self-signed): choose the bundle;
+      - a key readable by other users;
+      - a certificate that names neither this Mac nor the address for links.
+    - **Without UI:**
+      - **The app's own requests** (the monitor, `-load`, the peer checks) go to `127.0.0.1` over HTTPS and trust exactly the configured certificate, compared byte for byte, not by name. So the name doesn't matter to them, and a self-signed certificate will work the same way.
+      - **Open llama-swap UI** uses `https://<address for links>:<port>/ui`.
+      - **The flags leave `args`' refused list** and become settings, as `-watch-config` did (item 34). In `args` they stay refused, pointing to the setting.
+      - **Item 91's wait at launch** covers the certificate and key too.
+      - **`llsl status`** shows `https://` in the listen line and a line with the certificate's name and expiry; the JSON gets the same fields (README).
+    - **Not in this step** (the maintainer: a follow-up, with self-signed certificates, which need the same):
+      - noticing a renewed certificate on disk and offering Restart, since llama-swap reads the files only at start;
+      - a notification before expiry.
+    - **Later:** generating a self-signed certificate. Go's `crypto/x509` can make the key and certificate itself, so no `openssl` is needed. Store them `0600` in the app's folder; HTTPS on `127.0.0.1` then becomes possible, as the app's own requests already trust the configured certificate. Clients have to trust it themselves.
+    - **Pie in the sky:** Let's Encrypt. It needs a public DNS name. For a llama-swap on a LAN, only the DNS-01 challenge works, through a DNS provider's API.
+    - **Testing:** the maintainer has a wildcard certificate from a public authority, with its bundle, for the LAN's domain.
+    - **With it:**
+      - **README:** the Security and General sections, `llsl status`, the JSON.
+      - **The screenshots of both tabs,** the maintainer's to retake.
+      - **Peers and scripts** that point at this llama-swap switch to `https://`.
+
 ## Blocked
 
 53. **Browser login through a form, on the Security tab** (the maintainer, 2026-10-28; **blocked** on a pull request the maintainer is submitting to llama-swap, from their own `form-auth` branch; build only against a llama-swap release that has it, since the options may change in review). With API keys, llama-swap asks a browser for one with the Basic auth dialog; the branch adds `security.auth`, whose `mode: form` sends the browser to a login page at `/ui/login` instead, which password managers fill.
@@ -137,14 +171,6 @@ Items keep their numbers; a new one takes the next, from 94. When one is done, i
     - **Tailcat** stays later (item 37).
 
 ## Later
-
-### HTTPS
-
-35. **TLS: `-tls-cert-file` and `-tls-key-file` as settings** (the maintainer, 2026-10-18; later, not planned yet). Some people will want llama-swap on HTTPS, which the app refuses today (item 28).
-    - **First:** a checkbox to turn it on, with a file picker for each file. Both flags leave the refused list and become settings, lifted out of `args` like `-watch-config` (item 34).
-    - **The app's own requests** (the monitor, `-load`, the peer checks) must then speak HTTPS. Simplest: trust exactly the configured certificate, which also works when it doesn't name `127.0.0.1`. Open llama-swap UI uses `https://`. Other machines, and peers that point at this llama-swap, need to trust the certificate themselves.
-    - **Later:** generating a self-signed certificate. Go's `crypto/x509` can make the key and certificate itself, so no `openssl` is needed. Store them `0600` in the app's folder.
-    - **Pie in the sky:** Let's Encrypt. It needs a public DNS name. For a llama-swap on a LAN, only the DNS-01 challenge works, through a DNS provider's API. Renewals would need a llama-swap reload or restart.
 
 ### Tailcat
 
