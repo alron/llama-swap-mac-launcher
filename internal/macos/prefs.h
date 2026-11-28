@@ -11,3 +11,9 @@ char *lsl_preferences(const char *json, int *result);
 // sending key if it isn't empty, and returns {"models": [...], "skipped": n}
 // or {"error": "..."} as JSON the caller must free().
 char *lsl_fetch_peer_models(char *url, char *key);
+
+// lsl_describe_https is Go (https.go), called by the dialog's HTTPS section
+// on the main thread as its fields change: given HTTPSQuery's JSON, it
+// returns HTTPSReport's, which the caller must free(). It reads two small
+// files at most.
+char *lsl_describe_https(char *query);

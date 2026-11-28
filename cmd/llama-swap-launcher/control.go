@@ -230,7 +230,7 @@ func (a *app) loadModel(ctx context.Context, model string) error {
 	if err != nil {
 		return codeError{control.CodeUsage, err}
 	}
-	resp, err := direct.Do(req)
+	resp, err := clientFor(st).Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return codeError{control.CodeTimeout, fmt.Errorf("timed out waiting for %s to load", model)}
@@ -391,6 +391,7 @@ func (a *app) controlStatus() *control.Status {
 		State:       describe(st, snap),
 		Pid:         st.Pid,
 		Listen:      st.Listen,
+		HTTPS:       httpsStatus(p, st),
 		Version:     st.Version,
 		Paused:      st.State == supervisor.Running && snap.Healthy && snap.Paused,
 		Message:     message(st, snap),

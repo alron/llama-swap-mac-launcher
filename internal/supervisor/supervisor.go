@@ -72,7 +72,14 @@ type Status struct {
 	ConfigDir    string
 	KeysRequired bool
 	WatchConfig  bool
+	// Certificate is the certificate the running llama-swap serves HTTPS
+	// with (DER), from its Spec; nil for plain HTTP. The app's requests to
+	// it trust exactly this one (TODO item 35).
+	Certificate []byte
 }
+
+// HTTPS reports whether the running llama-swap serves HTTPS.
+func (st Status) HTTPS() bool { return st.Certificate != nil }
 
 // Spec is everything needed to start llama-swap.
 type Spec struct {
@@ -103,6 +110,10 @@ type Spec struct {
 	// WatchConfig says Args has -watch-config: llama-swap reloads its
 	// config, and the folder's files, when they change.
 	WatchConfig bool
+	// Certificate is the certificate Args has llama-swap serve HTTPS with
+	// (DER), read when the spec was made; nil for plain HTTP. Like APIKey,
+	// it's only handed on, in the status.
+	Certificate []byte
 }
 
 type Options struct {
@@ -380,7 +391,7 @@ func (s *Supervisor) launch() error {
 	}
 	s.Logf("started %s (pid %d): %s", name, pid, strings.Join(cmd.Args, " "))
 	s.setStatus(Status{State: Running, Pid: pid, Listen: spec.Listen, Version: spec.Version, Built: spec.Built, APIKey: spec.APIKey,
-		ConfigDir: spec.ConfigDir, KeysRequired: spec.KeysRequired, WatchConfig: spec.WatchConfig})
+		ConfigDir: spec.ConfigDir, KeysRequired: spec.KeysRequired, WatchConfig: spec.WatchConfig, Certificate: spec.Certificate})
 	go r.watchTree()
 	go s.wait(r)
 	return nil

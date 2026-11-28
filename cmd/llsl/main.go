@@ -444,6 +444,15 @@ func cleaned(s *control.Status) *control.Status {
 		g.Helper, g.Unavailable = clean(g.Helper), clean(g.Unavailable)
 		c.GPUMemory = &g
 	}
+	if s.HTTPS != nil {
+		h := *s.HTTPS
+		h.URL = clean(h.URL)
+		h.Names = slices.Clone(h.Names)
+		for i := range h.Names {
+			h.Names[i] = clean(h.Names[i])
+		}
+		c.HTTPS = &h
+	}
 	return &c
 }
 
@@ -451,11 +460,15 @@ func printStatus(w io.Writer, s *control.Status) {
 	s = cleaned(s)
 	fmt.Fprintf(w, "app:        running (pid %d, %s %s)\n", s.AppPid, s.BundleID, s.AppVersion)
 	line := "llama-swap: " + s.State
+	listen := s.Listen
+	if s.HTTPS != nil && listen != "" {
+		listen = "https://" + listen
+	}
 	switch {
-	case s.Pid != 0 && s.Listen != "" && s.Version != "":
-		line += fmt.Sprintf(" (pid %d, %s, %s)", s.Pid, s.Listen, strings.Fields(s.Version)[0])
-	case s.Pid != 0 && s.Listen != "":
-		line += fmt.Sprintf(" (pid %d, %s)", s.Pid, s.Listen)
+	case s.Pid != 0 && listen != "" && s.Version != "":
+		line += fmt.Sprintf(" (pid %d, %s, %s)", s.Pid, listen, strings.Fields(s.Version)[0])
+	case s.Pid != 0 && listen != "":
+		line += fmt.Sprintf(" (pid %d, %s)", s.Pid, listen)
 	case s.Pid != 0:
 		line += fmt.Sprintf(" (pid %d)", s.Pid)
 	}
@@ -465,6 +478,10 @@ func printStatus(w io.Writer, s *control.Status) {
 	}
 	if s.Warning != "" {
 		fmt.Fprintln(w, "warning:    "+s.Warning)
+	}
+	if h := s.HTTPS; h != nil {
+		fmt.Fprintf(w, "https:      %s, certificate for %s, valid until %s\n", h.URL, strings.Join(h.Names, ", "),
+			h.Expires.Local().Format("2006-01-02"))
 	}
 	fmt.Fprintln(w, "config:     "+orNone(s.Config))
 	if s.ConfigDir != "" {
@@ -536,8 +553,6 @@ func gpuMemory(g *control.GPUMemory) string {
 	of := " of " + gb(g.TotalMB)
 	var line string
 	switch {
-	case g.LimitMB == 0 && g.DefaultMB > 0:
-		line = fmt.Sprintf("macOS's default, about %.0f GB%s", float64(g.DefaultMB)/1024, of)
 	case g.LimitMB == 0:
 		line = "macOS's default (the Mac has " + gb(g.TotalMB) + ")"
 	case g.SetByApp:

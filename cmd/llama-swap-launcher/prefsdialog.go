@@ -95,7 +95,7 @@ func (a *app) editPreferences(tab string) (restart bool) {
 				form.Tab = "logs"
 			case errors.As(err, new(peerError)):
 				form.Tab = "peers"
-			case errors.As(err, new(corsError)):
+			case errors.As(err, new(corsError)), errors.As(err, new(httpsError)):
 				form.Tab = "security"
 			case errors.As(err, new(tweakError)):
 				form.Tab = "tweaks"
@@ -227,7 +227,10 @@ func restartNeeded(old, p prefs.Prefs) bool {
 		!slices.Equal(old.Args, p.Args) || old.WatchConfig != p.WatchConfig ||
 		old.ConfigDirPath("") != p.ConfigDirPath("") || old.ConfigDirSetting() != p.ConfigDirSetting() ||
 		!maps.Equal(old.Env, p.Env) || !slices.Equal(old.APIKeys, p.APIKeys) || old.AppKey() != p.AppKey() ||
-		!slices.Equal(old.SecretEnv, p.SecretEnv)
+		!slices.Equal(old.SecretEnv, p.SecretEnv) ||
+		// HTTPS's files are read only at start (TODO item 35); the address
+		// for links isn't llama-swap's.
+		old.HTTPS.On != p.HTTPS.On || (p.HTTPS.On && (old.CertificatePath() != p.CertificatePath() || old.KeyPath() != p.KeyPath()))
 }
 
 // managedFilesChanged reports whether the files the app writes in its
@@ -302,12 +305,14 @@ func formFrom(p prefs.Prefs, secrets map[string]string) macos.PreferencesForm {
 	if p.HealthCheckSeconds > 0 {
 		seconds = strconv.Itoa(p.HealthCheckSeconds)
 	}
+	listenHost, listenPort := splitListen(p.Listen)
 	return macos.PreferencesForm{
+		ListenHost: listenHost,
+		ListenPort: listenPort,
 		// Paths in the home folder are shown starting "~/", and saved so
 		// (TODO item 62); everything that uses them expands it.
 		Binary:                    prefs.AbbreviateHome(p.Binary),
 		Config:                    prefs.AbbreviateHome(p.Config),
-		Listen:                    p.Listen,
 		Args:                      strings.Join(p.Args, "\n"),
 		Env:                       env,
 		WatchConfig:               p.WatchConfig,
@@ -328,6 +333,10 @@ func formFrom(p prefs.Prefs, secrets map[string]string) macos.PreferencesForm {
 		CORSAllowCredentials:      p.CORS.AllowCredentials,
 		CORSAllowPrivateNetwork:   p.CORS.AllowPrivateNetwork,
 		CORSMaxAge:                shownTimeout(p.CORS.MaxAge, prefs.DefaultCORSMaxAge),
+		HTTPS:                     p.HTTPS.On,
+		HTTPSCertificate:          prefs.AbbreviateHome(p.HTTPS.Certificate),
+		HTTPSKey:                  prefs.AbbreviateHome(p.HTTPS.Key),
+		HTTPSLinkHost:             p.HTTPS.LinkHost,
 		PeerTimeoutDefaults: macos.PeerField{
 			ResponseHeader: strconv.Itoa(prefs.DefaultResponseHeader),
 			Connect:        strconv.Itoa(prefs.DefaultConnect),
@@ -443,6 +452,9 @@ func prefsFrom(f macos.PreferencesForm) (prefs.Prefs, map[string]string, error) 
 	if p.CORS.MaxAge, err = timeoutFrom("", "", f.CORSMaxAge, prefs.DefaultCORSMaxAge); err != nil {
 		return p, nil, corsError{fmt.Errorf("security: the preflight cache, %q, isn't a whole number of seconds", strings.TrimSpace(f.CORSMaxAge))}
 	}
+	if p.HTTPS, err = httpsFrom(f); err != nil {
+		return p, nil, err
+	}
 	if err := checkLogs(p); err != nil {
 		return p, nil, logError{err}
 	}
@@ -452,6 +464,8 @@ func prefsFrom(f macos.PreferencesForm) (prefs.Prefs, map[string]string, error) 
 			return p, nil, peerError{err}
 		case strings.HasPrefix(err.Error(), "cors:"):
 			return p, nil, corsError{err}
+		case strings.HasPrefix(err.Error(), "https:"):
+			return p, nil, httpsError{err}
 		}
 		return p, nil, err
 	}
@@ -490,7 +504,7 @@ func generalFrom(f macos.PreferencesForm) (prefs.Prefs, error) {
 	p := prefs.Prefs{
 		Binary:                    strings.TrimSpace(f.Binary),
 		Config:                    strings.TrimSpace(f.Config),
-		Listen:                    strings.TrimSpace(f.Listen),
+		Listen:                    joinListen(f.ListenHost, f.ListenPort, f.HTTPS),
 		Args:                      []string{},
 		Env:                       map[string]string{},
 		WatchConfig:               f.WatchConfig,

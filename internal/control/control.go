@@ -123,16 +123,29 @@ type Status struct {
 	Update *Update `json:"update,omitempty"`
 	// GPUMemory is the GPU's wired memory limit (TODO item 51).
 	GPUMemory *GPUMemory `json:"gpuMemory,omitempty"`
+	// HTTPS is set while the running llama-swap serves HTTPS (TODO item 35).
+	HTTPS *HTTPS `json:"https,omitempty"`
+}
+
+// HTTPS is the certificate the running llama-swap serves HTTPS with, and
+// where to reach it.
+type HTTPS struct {
+	// Names are what the certificate is for, such as "*.example.com".
+	Names   []string  `json:"names"`
+	Expires time.Time `json:"expires"`
+	// URL is llama-swap's address at a name the certificate covers, such as
+	// "https://llama.example.com:8443": what Open llama-swap UI uses, with
+	// "/ui".
+	URL string `json:"url"`
 }
 
 // GPUMemory is the GPU's wired memory limit, iogpu.wired_limit_mb, which
 // the app's helper sets (TODO item 51). Only Settings changes it.
 type GPUMemory struct {
 	// TotalMB is the Mac's memory, and LimitMB the limit now: 0 is
-	// macOS's default, which DefaultMB is, as Metal reports it, when known.
-	TotalMB   int64 `json:"totalMB"`
-	LimitMB   int64 `json:"limitMB"`
-	DefaultMB int64 `json:"defaultMB,omitempty"`
+	// macOS's default, which nothing reports as a number (TODO item 92).
+	TotalMB int64 `json:"totalMB"`
+	LimitMB int64 `json:"limitMB"`
 	// StoredMB is the limit the app's helper sets at every startup, and
 	// Helper its status: "not registered", "enabled", "requires approval"
 	// (waiting to be allowed in System Settings) or "not found".

@@ -73,7 +73,7 @@ func checkPeer(ctx context.Context, st supervisor.Status, model string) error {
 	// Like the health checks, kept out of the app's copy of llama-swap's
 	// log: one line per peer for every llsl status would be noise.
 	health.MarkCheck(req)
-	resp, err := direct.Do(req)
+	resp, err := clientFor(st).Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("didn't answer within %s", peerTimeout)
@@ -110,7 +110,7 @@ func llamaSwapError(body []byte) string {
 // llama-swap's /upstream route, with the app's API key if it has one.
 func upstreamRequest(ctx context.Context, st supervisor.Status, model, path string) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		"http://"+localAddr(st.Listen)+"/upstream/"+escapeModel(model)+path, nil)
+		baseURL(st)+"/upstream/"+escapeModel(model)+path, nil)
 	if err == nil && st.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+st.APIKey)
 	}

@@ -146,7 +146,10 @@ func (a *app) syncMonitor(st supervisor.Status) {
 	if !running {
 		return
 	}
-	m := health.New("http://" + localAddr(st.Listen))
+	m := health.New(baseURL(st))
+	if st.HTTPS() {
+		m.TrustOnly(st.Certificate) // the certificate this llama-swap was started with (TODO item 35)
+	}
 	m.HealthEvery = a.prefs.HealthCheckInterval()
 	m.SkipWhenActive = a.prefs.HealthCheckSkipWhenActive
 	m.Logf = a.sup.Logf

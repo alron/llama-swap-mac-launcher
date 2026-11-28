@@ -19,9 +19,12 @@ import (
 // preferences as text, as they appear in its fields. Checking the text is
 // up to the caller.
 type PreferencesForm struct {
-	Binary                    string        `json:"binary"`
-	Config                    string        `json:"config"`
-	Listen                    string        `json:"listen"`
+	Binary string `json:"binary"`
+	Config string `json:"config"`
+	// The listen address, as two fields: its host and its port (TODO item
+	// 35). Empty, each is the default.
+	ListenHost                string        `json:"listenHost"`
+	ListenPort                string        `json:"listenPort"`
 	Args                      string        `json:"args"` // one per line; not shown, only kept
 	Env                       []SecretField `json:"env"`  // the Environment table's rows
 	WatchConfig               bool          `json:"watchConfig"`
@@ -50,6 +53,14 @@ type PreferencesForm struct {
 	CORSAllowCredentials    bool   `json:"corsAllowCredentials"`
 	CORSAllowPrivateNetwork bool   `json:"corsAllowPrivateNetwork"`
 	CORSMaxAge              string `json:"corsMaxAge"`
+	// The Security tab's HTTPS (TODO item 35): on, the certificate and key
+	// files as shown ("~/"), and the address for links (empty: automatic).
+	// The status line under them comes from the describer
+	// (SetHTTPSDescriber), as they change.
+	HTTPS            bool   `json:"https"`
+	HTTPSCertificate string `json:"httpsCertificate"`
+	HTTPSKey         string `json:"httpsKey"`
+	HTTPSLinkHost    string `json:"httpsLinkHost"`
 	// The Logs tab.
 	LauncherLog      string `json:"launcherLog"`
 	LlamaSwapLog     string `json:"llamaSwapLog"` // "launcher", "file" or "off"

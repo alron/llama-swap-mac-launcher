@@ -216,9 +216,6 @@ func (a *app) diagnosticSummary(p prefs.Prefs, secrets map[string]string) string
 	// The GPU's memory limit (TODO item 51): now, the helper's, and macOS's.
 	g := a.wiredState()
 	gpu := fmt.Sprintf("iogpu.wired_limit_mb %d of %d MB; stored by the helper %d; helper %s", g.limitMB, g.totalMB, g.storedMB, helperStatusName(g.helper))
-	if g.defaultMB != 0 {
-		gpu += fmt.Sprintf("; macOS's default %d (Metal)", g.defaultMB)
-	}
 	if g.pendingMB != 0 {
 		gpu += fmt.Sprintf("; %d waiting for the helper's approval", g.pendingMB)
 	}
@@ -253,6 +250,7 @@ func (a *app) diagnosticSummary(p prefs.Prefs, secrets map[string]string) string
 		line("Extra arguments", "%s", strings.Join(p.Args, " "))
 	}
 	line("Listen", "%s", p.ListenAddr())
+	line("HTTPS", "%s", describeHTTPSForDiagnostics(p, st)) // TODO item 35
 	launcher, output := a.logs.paths()
 	line("Logs", "launcher %s; llama-swap's output %s", launcher, describeOutput(p.LogMode(), output))
 	line("Launch at login", "%v", macos.LoginItem() == macos.LoginItemEnabled)

@@ -2,7 +2,6 @@
 // wired.go: registering it as a LaunchDaemon through SMAppService, which
 // the user approves in System Settings, and asking it over XPC.
 
-#import <Metal/Metal.h>
 #import <ServiceManagement/ServiceManagement.h>
 #include <xpc/xpc.h>
 
@@ -74,7 +73,3 @@ char *lsl_helper_request(const char *service, const char *requirement, const cha
 	return failed;
 }
 
-long long lsl_gpu_working_set_mb(void) {
-	id<MTLDevice> gpu = MTLCreateSystemDefaultDevice();
-	return gpu != nil ? (long long)(gpu.recommendedMaxWorkingSetSize >> 20) : 0;
-}
