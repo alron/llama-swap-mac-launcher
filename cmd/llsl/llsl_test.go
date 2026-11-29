@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alron/llama-swap-mac-launcher/internal/control"
 	"github.com/alron/llama-swap-mac-launcher/internal/paths"
@@ -194,6 +195,26 @@ func TestPrintStatusEscapes(t *testing.T) {
 	}
 }
 
+// Over HTTPS, the listen line says so, and a line gives the certificate and
+// where to reach it (TODO item 35); its text is escaped like the rest.
+func TestPrintStatusHTTPS(t *testing.T) {
+	var out bytes.Buffer
+	printStatus(&out, &control.Status{
+		State: "ready", Pid: 7, Listen: "0.0.0.0:8443", Version: "v272 (abc)",
+		HTTPS: &control.HTTPS{Names: []string{"*.home.example.com", "home.example.com\x1b[2J"}, URL: "https://studio.home.example.com:8443",
+			Expires: time.Date(2027, 5, 17, 23, 59, 59, 0, time.UTC)},
+	})
+	got := out.String()
+	for _, want := range []string{
+		"llama-swap: ready (pid 7, https://0.0.0.0:8443, v272)",
+		"https:      https://studio.home.example.com:8443, certificate for *.home.example.com, home.example.com\\x1b[2J, valid until 2027-05-1",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
 // check-update asks the app and exits 9 when a newer release is out, 0 when
 // not, 1 when the check failed, and 3 with no app (TODO item 64).
 func TestCheckUpdate(t *testing.T) {
@@ -257,15 +278,14 @@ func TestGPUMemoryLine(t *testing.T) {
 		g    control.GPUMemory
 		want string
 	}{
-		{control.GPUMemory{TotalMB: 96 * gb, DefaultMB: 79626, Helper: "not registered"}, "macOS's default, about 78 GB of 96 GB"},
 		{control.GPUMemory{TotalMB: 96 * gb, LimitMB: 84 * gb, StoredMB: 84 * gb, Helper: "enabled", Running: true, SetByApp: true}, "84 GB of 96 GB, set by the app"},
 		{control.GPUMemory{TotalMB: 96 * gb, LimitMB: 80 * gb, StoredMB: 80 * gb, Helper: "enabled", SetByApp: true},
 			"80 GB of 96 GB, set by the app; the app's helper is allowed but not running (Save in Settings starts it again)"},
 		{control.GPUMemory{TotalMB: 256 * gb, LimitMB: 224 * gb, Helper: "not registered"}, "224 GB of 256 GB, not set by the app"},
-		// macOS's default unknown: the app opened with a limit set.
+		// macOS's default, without a number: none is reliable (TODO item 92).
 		{control.GPUMemory{TotalMB: 96 * gb, Helper: "not registered"}, "macOS's default (the Mac has 96 GB)"},
-		{control.GPUMemory{TotalMB: 96 * gb, DefaultMB: 79626, Helper: "requires approval", PendingMB: 84 * gb},
-			"macOS's default, about 78 GB of 96 GB; 84 GB once the app's helper is allowed in System Settings (if it's allowed and nothing happens, Save in Settings again)"},
+		{control.GPUMemory{TotalMB: 96 * gb, Helper: "requires approval", PendingMB: 84 * gb},
+			"macOS's default (the Mac has 96 GB); 84 GB once the app's helper is allowed in System Settings (if it's allowed and nothing happens, Save in Settings again)"},
 		{control.GPUMemory{TotalMB: 96 * gb, LimitMB: 70 * gb, StoredMB: 84 * gb, Helper: "enabled", Running: true},
 			"70 GB of 96 GB, not set by the app; the app sets 84 GB at the next startup"},
 	} {

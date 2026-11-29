@@ -432,6 +432,18 @@ static NSString *newKey(void) {
 @property(strong) NSButton *corsPrivate;
 @property(strong) NSTextField *corsMaxAge;
 @property(strong) NSTextField *corsHint;
+// The General tab's address and port, and the Security tab's HTTPS (TODO
+// item 35): the box, the two files and their Choose… buttons, the address
+// for links, and the status line, which Go writes (lsl_describe_https).
+@property(strong) NSTextField *listenHost;
+@property(strong) NSTextField *listenPort;
+@property(strong) NSButton *httpsBox;
+@property(strong) NSTextField *httpsCert;
+@property(strong) NSTextField *httpsKey;
+@property(strong) NSButton *httpsChooseCert;
+@property(strong) NSButton *httpsChooseKey;
+@property(strong) NSTextField *httpsLink;
+@property(strong) NSTextField *httpsStatus;
 // The config folder: the menu, the field, and the user's own folder, kept
 // while the field shows the app's managed one.
 @property(strong) NSPopUpButton *dirMode;
@@ -467,6 +479,8 @@ static NSString *newKey(void) {
 @property BOOL wiredUsable;
 @property NSInteger wiredTotal, wiredSuggested, wiredMin, wiredMax;
 @end
+
+static NSString *string(NSDictionary *d, NSString *key); // below, with the other helpers
 
 @implementation LSLPrefsController
 - (void)chooseBinary:(id)sender {
@@ -552,6 +566,60 @@ static NSString *newKey(void) {
 		  @"unless its own config says otherwise.";
 }
 
+// httpsToggled follows the HTTPS box: the port switches between llama-swap's
+// two defaults, 8080 for HTTP and 8443 for HTTPS, while it's one of them; any
+// other port is the user's choice and stays.
+- (void)httpsToggled:(id)sender {
+	BOOL on = self.httpsBox.state == NSControlStateValueOn;
+	NSString *port = [self.listenPort.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+	if (on && [port isEqual:@"8080"]) {
+		self.listenPort.stringValue = @"8443";
+	} else if (!on && [port isEqual:@"8443"]) {
+		self.listenPort.stringValue = @"8080";
+	}
+	self.listenPort.placeholderString = on ? @"8443" : @"8080";
+	[self httpsChanged];
+}
+
+// httpsChanged asks Go what the HTTPS section's fields make, and shows it:
+// the box can be ticked only while llama-swap listens beyond this Mac (or
+// unticked, if it is), the files and address are usable while it's ticked,
+// and the status line and the address's placeholder follow.
+- (void)httpsChanged {
+	BOOL on = self.httpsBox.state == NSControlStateValueOn;
+	NSDictionary *query = @{
+		@"on" : on ? @YES : @NO,
+		@"certificate" : self.httpsCert.stringValue,
+		@"key" : self.httpsKey.stringValue,
+		@"linkHost" : self.httpsLink.stringValue,
+		@"listenHost" : self.listenHost.stringValue,
+		@"listenPort" : self.listenPort.stringValue,
+	};
+	NSData *json = [NSJSONSerialization dataWithJSONObject:query options:0 error:nil];
+	char *reply = lsl_describe_https((char *)[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding].UTF8String);
+	NSDictionary *r = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:reply length:strlen(reply)] options:0 error:nil];
+	free(reply);
+	if (![r isKindOfClass:[NSDictionary class]]) {
+		return;
+	}
+	self.httpsBox.enabled = [r[@"usable"] boolValue] || on;
+	for (NSControl *c in @[ self.httpsCert, self.httpsKey, self.httpsChooseCert, self.httpsChooseKey, self.httpsLink ]) {
+		c.enabled = on;
+	}
+	self.httpsLink.placeholderString = string(r, @"placeholder");
+	self.httpsStatus.stringValue = string(r, @"status");
+	self.httpsStatus.textColor = [r[@"problem"] boolValue] ? NSColor.systemRedColor : NSColor.secondaryLabelColor;
+	self.httpsStatus.hidden = self.httpsStatus.stringValue.length == 0;
+}
+- (void)chooseCertificate:(id)sender {
+	[self choose:@"Choose the certificate (PEM, best the bundle with its chain)" into:self.httpsCert startingIn:NSHomeDirectory()];
+	[self httpsChanged];
+}
+- (void)chooseKey:(id)sender {
+	[self choose:@"Choose the certificate's private key (PEM)" into:self.httpsKey startingIn:NSHomeDirectory()];
+	[self httpsChanged];
+}
+
 // keepPausedChanged greys out keeping a pause across the app's restarts
 // unless it's kept across llama-swap's: quitting and reopening the app
 // restarts llama-swap too (TODO item 59). The second box keeps its tick.
@@ -603,6 +671,9 @@ static NSString *newKey(void) {
 - (void)controlTextDidChange:(NSNotification *)n {
 	if (n.object == self.wiredField) {
 		[self wiredChanged:nil];
+	} else if (n.object == self.listenHost || n.object == self.listenPort || n.object == self.httpsCert || n.object == self.httpsKey ||
+	           n.object == self.httpsLink) {
+		[self httpsChanged];
 	}
 }
 
@@ -1597,7 +1668,17 @@ char *lsl_preferences(const char *json, int *result) {
 		c.config = field(string(in, @"config"), @"", 340);
 		NSButton *chooseBinary = [NSButton buttonWithTitle:@"Choose…" target:c action:@selector(chooseBinary:)];
 		NSButton *chooseConfig = [NSButton buttonWithTitle:@"Choose…" target:c action:@selector(chooseConfig:)];
-		NSTextField *listen = field(string(in, @"listen"), @"127.0.0.1:8080", 180);
+		c.listenHost = field(string(in, @"listenHost"), @"127.0.0.1", 180);
+		c.listenPort = field(string(in, @"listenPort"), [in[@"https"] boolValue] ? @"8443" : @"8080", 64);
+		c.listenHost.delegate = c;
+		c.listenPort.delegate = c;
+		NSTextField *listenLabel = label(@"Listen on:"), *portLabel = label(@"Port:");
+		explain(@"The address llama-swap listens on: 127.0.0.1 for this Mac only, 0.0.0.0 for every network it's on, "
+		        @"or one of this Mac's addresses.",
+		        @[ listenLabel, c.listenHost ]);
+		explain(@"llama-swap's port. Empty, it's 8080, or 8443 with HTTPS (the Security tab); ticking HTTPS switches "
+		        @"one to the other, and leaves any other port alone.",
+		        @[ portLabel, c.listenPort ]);
 		c.env = [[LSLSecretTable alloc] initWithRows:in[@"env"]];
 		c.env.plain = YES;
 		c.env.placeholder = @"NAME";
@@ -1650,8 +1731,8 @@ char *lsl_preferences(const char *json, int *result) {
 			@[ dirLabel, row(@[ c.dirMode, c.showDir ]) ],
 			@[ empty, row(@[ c.configDir, c.chooseDir ]) ],
 			@[ empty, watch ],
-			@[ label(@"Listen address:"), listen ],
-			@[ empty, hint(@"Use 0.0.0.0:8080 for other machines to reach llama-swap. They can then use all of it, "
+			@[ listenLabel, row(@[ c.listenHost, portLabel, c.listenPort ]) ],
+			@[ empty, hint(@"Use 0.0.0.0 for other machines to reach llama-swap. They can then use all of it, "
 			                @"including unloading models and reading logs, unless its config sets API keys (Secrets tab).") ],
 		]);
 		hugLabels(paths);
@@ -1933,6 +2014,46 @@ char *lsl_preferences(const char *json, int *result) {
 		explain(@"One per line, as the browser shows it, such as http://localhost:3000: no path, no trailing slash.",
 		        @[ originsArea, c.corsOrigins ]);
 		NSStackView *cacheRow = row(@[ label(@"Browsers may cache a check for:"), c.corsMaxAge, label(@"seconds") ]);
+
+		// HTTPS, with the user's own certificate and key (TODO item 35).
+		NSTextField *httpsTitle = label(@"HTTPS");
+		httpsTitle.font = [NSFont boldSystemFontOfSize:NSFont.systemFontSize];
+		c.httpsBox = checkbox(@"Serve llama-swap over HTTPS", in[@"https"]);
+		c.httpsBox.target = c;
+		c.httpsBox.action = @selector(httpsToggled:);
+		c.httpsCert = field(string(in, @"httpsCertificate"), @"", 340);
+		c.httpsKey = field(string(in, @"httpsKey"), @"", 340);
+		c.httpsLink = field(string(in, @"httpsLinkHost"), @"", 340);
+		for (NSTextField *f in @[ c.httpsCert, c.httpsKey, c.httpsLink ]) {
+			f.delegate = c;
+		}
+		c.httpsChooseCert = [NSButton buttonWithTitle:@"Choose…" target:c action:@selector(chooseCertificate:)];
+		c.httpsChooseKey = [NSButton buttonWithTitle:@"Choose…" target:c action:@selector(chooseKey:)];
+		NSTextField *certLabel = label(@"Certificate:"), *keyLabel = label(@"Private key:"), *linkLabel = label(@"Address for links:");
+		explain(@"llama-swap serves HTTPS on its port, instead of HTTP, with your certificate and key. Browsers, scripts and "
+		        @"other llama-swaps that list it as a peer then need https://. Only while llama-swap listens beyond this Mac "
+		        @"(the General tab): a certificate can't name 127.0.0.1.",
+		        @[ c.httpsBox ]);
+		explain(@"A PEM file, best the bundle: your certificate followed by its authority's intermediates. llama-swap reads it "
+		        @"when it starts, so a renewed certificate needs llama-swap restarted.",
+		        @[ certLabel, c.httpsCert ]);
+		explain(@"The certificate's private key, a PEM file, unencrypted, that only you can read (chmod 600).", @[ keyLabel, c.httpsKey ]);
+		explain(@"The name in links to llama-swap, such as Open llama-swap UI's, which the certificate must cover. Empty, the app "
+		        @"uses this Mac's own name, or a name from the certificate.",
+		        @[ linkLabel, c.httpsLink ]);
+		NSGridView *httpsFiles = grid(@[
+			@[ certLabel, row(@[ c.httpsCert, c.httpsChooseCert ]) ],
+			@[ keyLabel, row(@[ c.httpsKey, c.httpsChooseKey ]) ],
+			@[ linkLabel, c.httpsLink ],
+		]);
+		hugLabels(httpsFiles);
+		// The longest it's likely to be, for sizing the tab; httpsChanged sets
+		// the real one.
+		c.httpsStatus = hint(@"*.example.com, example.com, from Example Authority, valid until 17 May 2027.\n"
+		                     @"Open llama-swap UI: https://llama.example.com:8443/ui\n"
+		                     @"The file has the certificate alone, without Example Authority's intermediate certificates.");
+		c.httpsStatus.preferredMaxLayoutWidth = 540;
+
 		NSStackView *security = column(@[
 			webTitle,
 			pagesWarning,
@@ -1942,10 +2063,15 @@ char *lsl_preferences(const char *json, int *result) {
 			c.corsPrivate,
 			cacheRow,
 			c.corsHint,
+			httpsTitle,
+			c.httpsBox,
+			httpsFiles,
+			c.httpsStatus,
 		]);
 		[security setCustomSpacing:12 afterView:pagesWarning];
 		[security setCustomSpacing:12 afterView:originsArea];
 		[security setCustomSpacing:12 afterView:cacheRow];
+		[security setCustomSpacing:20 afterView:c.corsHint];
 		stretched(security, @[ originsArea ]);
 
 		// Peers.
@@ -1988,6 +2114,7 @@ char *lsl_preferences(const char *json, int *result) {
 		}
 		[c.peers showSelected];
 		[c dirModeChanged:nil];
+		[c httpsChanged];
 		NSString *first = string(in, @"tab");
 		if ([@[ @"secrets", @"peers", @"security", @"logs", @"tweaks" ] containsObject:first]) {
 			[tabs selectTabViewItemWithIdentifier:first];
@@ -2027,7 +2154,8 @@ char *lsl_preferences(const char *json, int *result) {
 		NSDictionary *fields = @{
 			@"binary" : c.binary.stringValue,
 			@"config" : c.config.stringValue,
-			@"listen" : listen.stringValue,
+			@"listenHost" : c.listenHost.stringValue,
+			@"listenPort" : c.listenPort.stringValue,
 			@"env" : [c.env json],
 			@"watchConfig" : watch.state == NSControlStateValueOn ? @YES : @NO,
 			@"configDirMode" : c.dirMode.selectedItem.representedObject ?: @"off",
@@ -2049,6 +2177,10 @@ char *lsl_preferences(const char *json, int *result) {
 			@"corsAllowCredentials" : c.corsCredentials.state == NSControlStateValueOn ? @YES : @NO,
 			@"corsAllowPrivateNetwork" : c.corsPrivate.state == NSControlStateValueOn ? @YES : @NO,
 			@"corsMaxAge" : c.corsMaxAge.stringValue,
+			@"https" : c.httpsBox.state == NSControlStateValueOn ? @YES : @NO,
+			@"httpsCertificate" : c.httpsCert.stringValue,
+			@"httpsKey" : c.httpsKey.stringValue,
+			@"httpsLinkHost" : c.httpsLink.stringValue,
 			@"launcherLog" : c.launcherLog.stringValue,
 			@"llamaSwapLog" : c.logMode.selectedItem.representedObject ?: @"launcher",
 			@"llamaSwapLogFile" : c.ownLog.stringValue,

@@ -37,6 +37,8 @@ func TestFormRoundTrip(t *testing.T) {
 			{Name: "open", URL: "https://example.com/api", Models: []string{"x"}, Timeouts: prefs.PeerTimeouts{ResponseHeader: seconds(600), KeepAlive: seconds(0)}},
 			{Name: "away", URL: "http://192.168.1.30:8080", Models: []string{"y"}, Disabled: true},
 		},
+		// Off, so the files needn't exist; they're kept, as chosen.
+		HTTPS:                  prefs.HTTPS{Certificate: "/c/a-bundle.crt", Key: "/c/a.key", LinkHost: "llama.example.com"},
 		LauncherLog:            "/tmp/launcher.log",
 		LlamaSwapLog:           prefs.LogToFile,
 		LlamaSwapLogFile:       "/tmp/llama-swap.log",
@@ -149,7 +151,8 @@ func TestPrefsFromErrors(t *testing.T) {
 		{"env with =", envForm(macos.SecretField{Name: "A=B", Value: "1"}), "valid variable name"},
 		{"interval not a number", macos.PreferencesForm{HealthCheckSeconds: "fast"}, "whole number"},
 		{"interval zero", macos.PreferencesForm{HealthCheckSeconds: "0"}, "whole number"},
-		{"bad listen", macos.PreferencesForm{Listen: "localhost"}, "listen"},
+		{"port not a number", macos.PreferencesForm{ListenPort: "http"}, "listen"},
+		{"port too big", macos.PreferencesForm{ListenHost: "0.0.0.0", ListenPort: "99999"}, "listen"},
 		{"env with the key prefix", envForm(macos.SecretField{Name: "LLSL_X", Value: "1"}), "kept for API keys"},
 		{"key without a name", keysForm(macos.SecretField{Value: "sk"}), "row 1"},
 		{"key name in lower case", keysForm(macos.SecretField{Name: "admin", Value: "sk"}), "LLSL_admin can only"},

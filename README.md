@@ -20,7 +20,7 @@ The app doesn't include llama-swap; install that separately.
 ## Requirements
 
 - macOS 15 or later, Apple Silicon.
-- llama-swap v252 or later (tested with v271), and whatever its config runs
+- llama-swap v252 or later (tested with v277), and whatever its config runs
   (such as llama.cpp's `llama-server`). With Homebrew, as
   [llama-swap's README](https://github.com/mostlygeek/llama-swap/blob/main/README.md)
   describes:
@@ -171,7 +171,8 @@ helper once the app is gone, and its default returns when the Mac restarts.
   its output has a file of its own; **Log Settings…**, which opens
   Settings on its Logs tab (see [Logs](#logs)); and **Collect
   Diagnostics…** (see [Reporting a problem](#reporting-a-problem)).
-- **Open llama-swap UI**.
+- **Open llama-swap UI**, over HTTPS at a name its certificate covers (see
+  [HTTPS](#https)).
 - **About Llama Swap Launcher** (the app's version and build date, and
   while llama-swap runs, its version and build date: a release shows as
   `v269`, a build from source as git describes it, such as
@@ -240,8 +241,9 @@ Flags can be written with one dash or two.
 
 ### What each command does
 
-- **`status`** prints the app, llama-swap's state, pid, listen address and
-  version, the config and binary, the loaded models, its peers, the log
+- **`status`** prints the app, llama-swap's state, pid, listen address
+  (`https://` before it over HTTPS, with a line for the certificate and the
+  address to use) and version, the config and binary, the loaded models, its peers, the log
   file, and the GPU's memory limit (see [GPU memory](#gpu-memory)). A model
   whose GPU backend has failed shows as `GPU BACKEND FAILED`.
   Each peer (another llama-swap in the config's `peers:`) is checked through
@@ -383,10 +385,14 @@ can't be reached at all by a newer `llsl`; it says that too, and exits 3.
   restarted into yet; `update` is there for that too. `llsl check-update
   -json` answers with the same, whatever it found, under `update` rather
   than in `status`.
+- `https` is there while llama-swap serves HTTPS (see [HTTPS](#https)):
+  `names`, what its certificate is for; `expires`; and `url`, llama-swap's
+  address at a name the certificate covers, such as
+  `https://llama.example.com:8443`. `listen` stays the address it listens
+  on.
 - `gpuMemory` is the GPU's memory limit (see [GPU memory](#gpu-memory)):
   `totalMB`, the Mac's memory; `limitMB`, the limit now, where `0` is
-  macOS's default, which `defaultMB` is when the app could read it (only
-  while the limit was 0 when the app opened); `storedMB`, the limit the
+  macOS's default, which macOS doesn't report as a number; `storedMB`, the limit the
   app's helper sets at every startup; `helper`, the helper's status (`not
   registered`, `enabled`, `requires approval` or `not found`), and
   `running`, whether it answers; `pendingMB`, a limit waiting for the
@@ -433,11 +439,11 @@ config says.
 
 **Settings…** in the menu edits them, and saves them as preferences. The **General** tab has the
 llama-swap binary and config (each with a **Choose…** button), the config
-folder (see [Config folder](#config-folder)), the listen address,
+folder (see [Config folder](#config-folder)), the address llama-swap listens on and its port,
 environment variables (a table, with **+** and **−**), and the settings below; the **Secrets** tab has llama-swap's API keys and secret
 environment variables, the **Peers** tab the peers the app manages (see
 [Peers](#peers)), the **Security** tab which web pages may use llama-swap
-(see [Web pages](#web-pages)), the **Logs** tab where the logs go (see
+(see [Web pages](#web-pages)) and HTTPS (see [HTTPS](#https)), the **Logs** tab where the logs go (see
 below), and the **Tweaks** tab settings that fit no other tab: whether
 problems come as macOS notifications (see [Notifications](#notifications)),
 whether the app checks daily for a newer release, and restarts into one
@@ -471,10 +477,11 @@ misspelling, is reported as an error rather than ignored.
 |---|---|---|
 | `binary` | `""` | The llama-swap executable. Empty: look in the usual install locations. Like every path here, it may start with `~/`. |
 | `config` | `""` | llama-swap's config file. |
-| `listen` | `"127.0.0.1:8080"` | Passed to llama-swap as `-listen`. Use `"0.0.0.0:8080"` for other machines to reach it; they can then use all of it, including unloading models and reading logs, unless its config sets API keys (see [API keys](#api-keys)). |
+| `listen` | `"127.0.0.1:8080"` | Passed to llama-swap as `-listen`. Use `"0.0.0.0:8080"` for other machines to reach it; they can then use all of it, including unloading models and reading logs, unless its config sets API keys (see [API keys](#api-keys)). Settings shows it as two fields, **Listen on** and **Port**. |
 | `watchConfig` | `false` | Pass `-watch-config`, so llama-swap reloads its config when the file, or the config folder, changes. It checks every 2 seconds. A reload unloads every model, and cuts off any request in progress (checked with llama-swap v266). |
 | `configDirMode` | `"off"` | Whether llama-swap also reads a folder of config files (`-config-dir`): `"off"`, `"own"` (`configDir`) or `"managed"` (the app's own folder). See [Config folder](#config-folder). |
 | `configDir` | `""` | Your own config folder, with `"own"`. The app never writes there. |
+| `https` | not set | llama-swap serving HTTPS (see [HTTPS](#https)): `on`, `certificate` and `key` (PEM files), and optionally `linkHost`, the name for links. Only written once something's set. |
 | `manageApiKeys` | `false` | With the managed folder, list the API keys in llama-swap's `apiKeys` for it, so it requires them. See [API keys](#api-keys). |
 | `peers` | `[]` | The peers the app manages, each with `name`, `url`, `keyVariable` (a secret variable, or `""`), `models` (from those it lists), `customModels` (added with **Add**; only written when there are some), optionally `timeouts` (`responseHeader`, `connect`, `keepalive`, in seconds, as llama-swap names them), and `"disabled": true` for one that's turned off. Used with the managed folder; see [Peers](#peers). |
 | `cors` | off | Which web pages may use llama-swap: `restrict`, `allowedOrigins`, `allowCredentials`, `allowPrivateNetwork` and `maxAge`, as llama-swap's `security.cors` names them. Used with the managed folder; see [Web pages](#web-pages). |
@@ -621,15 +628,51 @@ The last three apply only while the first is ticked, as llama-swap requires.
 
 **This isn't a lock.** A page that isn't listed can't read llama-swap's
 replies, or send it JSON, but it can still send a simple request, such as
-an unload. API keys stop that; see [API keys](#api-keys). One exception: a
-browser that's logged in to llama-swap's UI may send that login along with
-another page's request, so on a Mac where the UI is used from a browser,
-keys don't fully protect against pages open in that same browser.
+an unload. API keys stop that; see [API keys](#api-keys). With a llama-swap
+older than v277 there's one exception: a browser that's logged in to its UI
+may send that login along with another page's request, so keys don't fully
+protect against pages open in that same browser. v277 and later refuse such
+requests.
 
 The app writes this to `security.yaml` in its config folder. Pages your own
 config lists in `security.cors.allowedOrigins` are allowed too, but a switch
 or cache time your config sets to a different value stops llama-swap from
 loading, and Start and Restart say so. Set each in one place.
+
+### HTTPS
+
+llama-swap can serve HTTPS instead of HTTP, with a certificate and key you
+have, such as one from a public authority for a name on your network. The
+**Security** tab's **HTTPS** section sets it up, in any config-folder mode:
+
+- **Serve llama-swap over HTTPS**, only while llama-swap listens beyond this
+  Mac (**Listen on** `0.0.0.0`, or one of this Mac's addresses, on the
+  General tab): a certificate can't name `127.0.0.1`. Ticking it changes the
+  port from 8080 to 8443, llama-swap's own default for HTTPS, and unticking
+  changes it back; any other port is left alone.
+- **Certificate:** a PEM file, best the bundle: your certificate followed by
+  its authority's intermediates. A file with the certificate alone works in
+  browsers that already have the intermediates, and fails in the rest.
+- **Private key:** the certificate's key, a PEM file, unencrypted, that only
+  you can read (`chmod 600`).
+- **Address for links:** the name Open llama-swap UI uses, which the
+  certificate must cover. Empty, the app picks one: this Mac's own name when
+  the certificate covers it (`studio.home.example.com`, say), this Mac's name
+  under a wildcard's domain, or a name from the certificate.
+
+Under them, the app says what it read: the certificate's names, who issued
+it, when it expires, and the address Open llama-swap UI will use, with
+anything worth a second look. Save refuses a key that isn't the
+certificate's, an expired certificate, or files it can't read, so a bad pair
+never stops a running llama-swap. llama-swap reads the files when it starts:
+after renewing the certificate, restart it.
+
+The app reaches llama-swap at its local address, and trusts exactly the
+certificate you chose, so its own checks work whatever names the
+certificate has. Everything else that uses llama-swap needs `https://` and
+the certificate's name: browsers, scripts, and other llama-swaps that list
+this one as a peer (their peer's URL changes too). `llsl status` shows the
+address to use.
 
 ### API keys
 

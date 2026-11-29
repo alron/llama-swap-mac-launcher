@@ -138,6 +138,20 @@ func TestValidate(t *testing.T) {
 		{"peer custom model llama-swap can't use", Prefs{Peers: []Peer{{Name: "a", URL: "http://h", CustomModels: []string{"a\nb"}}}}, false},
 		{"peer timeouts", Prefs{Peers: []Peer{{Name: "a", URL: "http://h", Models: []string{"x"}, Timeouts: PeerTimeouts{ResponseHeader: seconds(600), Connect: seconds(0)}}}}, true},
 		{"peer timeout negative", Prefs{Peers: []Peer{{Name: "a", URL: "http://h", Models: []string{"x"}, Timeouts: PeerTimeouts{KeepAlive: seconds(-1)}}}}, false},
+		// TODO item 35: HTTPS, only beyond this Mac, with both files.
+		{"https", Prefs{Listen: "0.0.0.0:8443", HTTPS: HTTPS{On: true, Certificate: "~/cert/a.crt", Key: "/c/a.key"}}, true},
+		{"https on a LAN address", Prefs{Listen: "192.168.1.20:8443", HTTPS: HTTPS{On: true, Certificate: "/c/a.crt", Key: "/c/a.key", LinkHost: "llama.example.com"}}, true},
+		{"https on every interface", Prefs{Listen: ":8443", HTTPS: HTTPS{On: true, Certificate: "/c/a.crt", Key: "/c/a.key"}}, true},
+		{"https on the default, this Mac only", Prefs{HTTPS: HTTPS{On: true, Certificate: "/c/a.crt", Key: "/c/a.key"}}, false},
+		{"https on localhost", Prefs{Listen: "localhost:8443", HTTPS: HTTPS{On: true, Certificate: "/c/a.crt", Key: "/c/a.key"}}, false},
+		{"https on ::1", Prefs{Listen: "[::1]:8443", HTTPS: HTTPS{On: true, Certificate: "/c/a.crt", Key: "/c/a.key"}}, false},
+		{"https without a key", Prefs{Listen: "0.0.0.0:8443", HTTPS: HTTPS{On: true, Certificate: "/c/a.crt"}}, false},
+		{"https with a relative path", Prefs{Listen: "0.0.0.0:8443", HTTPS: HTTPS{On: true, Certificate: "a.crt", Key: "/c/a.key"}}, false},
+		{"https off, files kept, this Mac only", Prefs{HTTPS: HTTPS{Certificate: "/c/a.crt", Key: "/c/a.key"}}, true},
+		{"https link with a scheme", Prefs{Listen: "0.0.0.0:8443", HTTPS: HTTPS{On: true, Certificate: "/c/a.crt", Key: "/c/a.key", LinkHost: "https://x"}}, false},
+		{"https link with a port", Prefs{HTTPS: HTTPS{LinkHost: "x.example.com:8443"}}, false},
+		{"https link an IPv6 address", Prefs{HTTPS: HTTPS{LinkHost: "fd00::1"}}, true},
+		{"tls flags in args", Prefs{Args: []string{"-tls-cert-file /c/a.crt"}}, false},
 		{"cors", Prefs{CORS: CORS{Restrict: true, AllowedOrigins: []string{"http://localhost:3000", "https://app.example.com"}, AllowCredentials: true, MaxAge: seconds(600)}}, true},
 		{"cors off, origins kept", Prefs{CORS: CORS{AllowedOrigins: []string{"http://localhost:3000"}}}, true},
 		{"cors restricting nothing", Prefs{CORS: CORS{Restrict: true}}, false},
@@ -337,6 +351,42 @@ func TestPeerTimeoutsJSON(t *testing.T) {
 	}
 	if to := got.Peers[0].Timeouts; to.ResponseHeader == nil || *to.ResponseHeader != 600 || to.Connect != nil || to.KeepAlive != nil {
 		t.Errorf("loaded %+v", to)
+	}
+}
+
+// https is written only once something's set (TODO item 35), so a file
+// without it is one an older app can still read.
+func TestHTTPSJSON(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	p := Defaults()
+	if err := p.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); strings.Contains(string(b), "https") {
+		t.Errorf("unset, but saved as:\n%s", b)
+	}
+	p.Listen = "0.0.0.0:8443"
+	p.HTTPS = HTTPS{On: true, Certificate: "~/cert/a-bundle.crt", Key: "~/cert/a.key"}
+	if err := p.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil || got.HTTPS != p.HTTPS {
+		t.Errorf("loaded %+v, %v", got.HTTPS, err)
+	}
+	if home, _ := os.UserHomeDir(); got.CertificatePath() != filepath.Join(home, "cert/a-bundle.crt") {
+		t.Errorf("certificate path %q", got.CertificatePath())
+	}
+}
+
+func TestLoopbackOnly(t *testing.T) {
+	for listen, want := range map[string]bool{
+		"127.0.0.1:8080": true, "127.1.2.3:8080": true, "localhost:8080": true, "[::1]:8080": true,
+		"0.0.0.0:8443": false, ":8443": false, "[::]:8443": false, "192.168.1.20:8443": false, "llama.example.com:8443": false,
+	} {
+		if got := LoopbackOnly(listen); got != want {
+			t.Errorf("LoopbackOnly(%q) = %v", listen, got)
+		}
 	}
 }
 

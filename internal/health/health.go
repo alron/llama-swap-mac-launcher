@@ -9,8 +9,11 @@ package health
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -27,7 +30,7 @@ import (
 // API, so the app notes in its log when it runs a newer llama-swap: after
 // an upgrade breaks something, that note is the first clue. Bump it
 // whenever that test passes against a newer release.
-const TestedVersion = 271
+const TestedVersion = 277
 
 // MinimumVersion is the oldest llama-swap release the app is known to work
 // with: v252 added -validate, and older ones lack parts of the API too.
@@ -210,6 +213,36 @@ func NewClient() *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
 	return &http.Client{Transport: named{t}}
+}
+
+// NewClientTrusting is NewClient for a llama-swap serving HTTPS with the
+// certificate whose DER encoding is leaf (TODO item 35). The app reaches
+// llama-swap at 127.0.0.1, which a certificate for its network name doesn't
+// cover, so it trusts exactly that certificate, compared byte for byte,
+// rather than names and authorities: one the user's own Settings named.
+func NewClientTrusting(leaf []byte) *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.Proxy = nil
+	t.TLSClientConfig = &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		// The usual checks are replaced by VerifyConnection's, which crypto/tls
+		// still calls: the certificate must be the one llama-swap was started with.
+		InsecureSkipVerify: true, // #nosec G402 -- verified in VerifyConnection, against the configured certificate
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			if len(cs.PeerCertificates) == 0 || !bytes.Equal(cs.PeerCertificates[0].Raw, leaf) {
+				return errors.New("llama-swap's certificate isn't the one in Settings")
+			}
+			return nil
+		},
+	}
+	return &http.Client{Transport: named{t}}
+}
+
+// TrustOnly makes the monitor's requests trust exactly the certificate
+// leaf, for a llama-swap serving HTTPS (NewClientTrusting). Call it before
+// Run.
+func (m *Monitor) TrustOnly(leaf []byte) {
+	m.client = NewClientTrusting(leaf)
 }
 
 // named gives a request without a User-Agent the app's, with its version,

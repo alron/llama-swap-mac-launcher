@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"maps"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +20,7 @@ import (
 
 	"fyne.io/systray"
 
+	"github.com/alron/llama-swap-mac-launcher/internal/certs"
 	"github.com/alron/llama-swap-mac-launcher/internal/control"
 	"github.com/alron/llama-swap-mac-launcher/internal/health"
 	"github.com/alron/llama-swap-mac-launcher/internal/logfile"
@@ -160,6 +164,9 @@ func (a *app) onReady() {
 	a.quitItem = systray.AddMenuItem("Quit", "")
 	// Without this, no menu item (not even Quit) works while a dialog is open.
 	// Settings' Fetch Models asks a peer for its models from Go.
+	// Settings' HTTPS section asks what its files and address make (TODO
+	// item 35).
+	macos.SetHTTPSDescriber(describeHTTPS)
 	macos.SetPeerModelsFetcher(func(url, key string) ([]string, int, error) {
 		return fetchPeerModels(context.Background(), url, key)
 	})
@@ -274,7 +281,7 @@ func (a *app) handleClicks() {
 		case <-a.collectItem.ClickedCh:
 			go a.collectDiagnostics()
 		case <-a.openUI.ClickedCh:
-			a.open(uiURL(a.currentPrefs().ListenAddr()))
+			a.open(uiURL(a.currentPrefs(), a.sup.Status()))
 		case <-a.aboutItem.ClickedCh:
 			go a.showAbout()
 		case <-a.updateItem.ClickedCh:
@@ -337,6 +344,13 @@ func launchFiles(p prefs.Prefs) []string {
 	}
 	if dir := p.ConfigDirPath(""); p.ConfigDirSetting() == prefs.ConfigDirOwn && dir != "" {
 		files = append(files, dir)
+	}
+	if p.HTTPS.On { // they may be on the same disk (TODO item 35)
+		for _, path := range []string{p.CertificatePath(), p.KeyPath()} {
+			if path != "" {
+				files = append(files, path)
+			}
+		}
 	}
 	return files
 }
@@ -419,6 +433,18 @@ func (a *app) spec() (supervisor.Spec, error) {
 	if p.WatchConfig {
 		args = append(args, "-watch-config")
 	}
+	// HTTPS (TODO item 35): checked here as llama-swap will check it when it
+	// starts, which its -validate doesn't, so a pair that doesn't work is
+	// refused before the running llama-swap is touched.
+	var certificate []byte
+	if p.HTTPS.On {
+		info, err := certs.Load(p.CertificatePath(), p.KeyPath(), time.Now())
+		if err != nil {
+			return supervisor.Spec{}, fmt.Errorf("HTTPS: %w. Choose them again under Settings… → Security", err)
+		}
+		certificate = info.Leaf.Raw
+		args = append(args, "-tls-cert-file", p.CertificatePath(), "-tls-key-file", p.KeyPath())
+	}
 	var files map[string][]byte
 	dir := p.ConfigDirPath(a.paths.ManagedConfigDir())
 	switch p.ConfigDirSetting() {
@@ -447,6 +473,7 @@ func (a *app) spec() (supervisor.Spec, error) {
 		// What the keys file just made lists, for the status.
 		KeysRequired: p.ConfigDirSetting() == prefs.ConfigDirManaged && p.ManagesAPIKeys() && len(p.APIKeys) > 0,
 		WatchConfig:  p.WatchConfig,
+		Certificate:  certificate,
 	}, nil
 }
 
@@ -655,7 +682,64 @@ func (a *app) open(target string) {
 	}
 }
 
-func uiURL(listen string) string { return "http://" + localAddr(listen) + "/ui" }
+// uiURL is the web UI's address, for the menu's Open llama-swap UI. Over
+// HTTPS it uses a name the certificate covers (linkHost), as a browser
+// checks it, where plain HTTP keeps the local address.
+func uiURL(p prefs.Prefs, st supervisor.Status) string {
+	if !st.HTTPS() {
+		return "http://" + localAddr(p.ListenAddr()) + "/ui"
+	}
+	_, port, _ := net.SplitHostPort(st.Listen)
+	return "https://" + net.JoinHostPort(linkHost(p, st.Certificate), port) + "/ui"
+}
+
+// linkHost is the name for links to a llama-swap serving HTTPS with the
+// certificate leaf (DER): the preference's, or one the certificate covers
+// (certs.Info.LinkHost), or else the local address.
+func linkHost(p prefs.Prefs, leaf []byte) string {
+	if p.HTTPS.LinkHost != "" {
+		return p.HTTPS.LinkHost
+	}
+	if cert, err := x509.ParseCertificate(leaf); err == nil {
+		hostname, _ := os.Hostname()
+		if h := (certs.Info{Leaf: cert}).LinkHost(hostname); h != "" {
+			return h
+		}
+	}
+	host, _, _ := net.SplitHostPort(localAddr(p.ListenAddr()))
+	return host
+}
+
+// baseURL is where the app's own requests reach the running llama-swap:
+// its local address, over HTTPS when it serves that.
+func baseURL(st supervisor.Status) string {
+	if st.HTTPS() {
+		return "https://" + localAddr(st.Listen)
+	}
+	return "http://" + localAddr(st.Listen)
+}
+
+// trusting caches clientFor's HTTPS client, for the certificate it trusts.
+var trusting struct {
+	sync.Mutex
+	leaf   []byte
+	client *http.Client
+}
+
+// clientFor is the client for the app's requests to the running llama-swap:
+// direct, and over HTTPS trusting exactly the certificate it was started
+// with (health.NewClientTrusting).
+func clientFor(st supervisor.Status) *http.Client {
+	if !st.HTTPS() {
+		return direct
+	}
+	trusting.Lock()
+	defer trusting.Unlock()
+	if trusting.client == nil || !bytes.Equal(trusting.leaf, st.Certificate) {
+		trusting.leaf, trusting.client = st.Certificate, health.NewClientTrusting(st.Certificate)
+	}
+	return trusting.client
+}
 
 // localAddr turns a listen address into one to connect to: a wildcard host
 // means this machine.

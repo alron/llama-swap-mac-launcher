@@ -52,7 +52,6 @@ func main() {
 	defer lg.close()
 
 	a := newApp(p, lg)
-	a.wired.noteDefault() // before anything in the app uses the GPU (TODO item 51)
 	if logErr != nil {
 		a.logErr = fmt.Errorf("%w. Logging to the default places until that's fixed in Settings… → Logs", logErr)
 	}

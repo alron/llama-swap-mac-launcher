@@ -3,6 +3,32 @@
 What changed in each release. Versions before 0.2.1 were shared privately,
 not published; they're listed for people who had them.
 
+## 0.3.7 (2026-11-28)
+
+- **HTTPS** (Settings → Security, off by default): llama-swap can serve
+  HTTPS with a certificate and key you have, such as one from a public
+  authority for a name on your network. It's offered while llama-swap
+  listens beyond this Mac, since a certificate can't name `127.0.0.1`. The
+  app checks the pair when you save, and says what it read: the
+  certificate's names, its issuer, when it expires, and the address Open
+  llama-swap UI will use. The app's own requests trust exactly that
+  certificate; browsers, scripts and peers then need `https://`. `llsl
+  status` shows it, and the JSON has an `https` object. See
+  [HTTPS](https://github.com/alron/llama-swap-mac-launcher#https).
+- Settings → General shows the listen address as two fields, **Listen on**
+  and **Port**. Ticking HTTPS changes port 8080 to 8443, as llama-swap's own
+  default does, and unticking changes it back; any other port stays.
+  `prefs.json` still keeps `listen` as one value. A file with the new
+  `https` setting can't be read by an older version: remove that key to go
+  back.
+- The GPU memory limit no longer shows a figure for macOS's default ("about
+  78 GB"): it was Metal's estimate of what the GPU should use, not the
+  limit itself, and nothing reports that. `llsl status -json` drops
+  `gpuMemory.defaultMB`.
+- Tested with llama-swap v277. Its security fix (cross-site requests that
+  carry a browser's login are refused) closes the gap the README described
+  under Web pages, which now says so.
+
 ## 0.3.6 (2026-11-10)
 
 - **llama-swap on a disk that mounts after login,** such as a ZFS pool, an

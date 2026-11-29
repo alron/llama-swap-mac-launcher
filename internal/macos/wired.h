@@ -16,7 +16,3 @@ char *lsl_helper_register(const char *plist, int enable);
 char *lsl_helper_request(const char *service, const char *requirement, const char *op, long long mb, double timeout,
                          int *ok, char **error, long long *uid, long long *limit, long long *stored);
 
-// lsl_gpu_working_set_mb is Metal's recommendedMaxWorkingSetSize for the
-// Mac's GPU, in MB, or 0 without one: with iogpu.wired_limit_mb at 0, what
-// macOS's default lets the GPU use.
-long long lsl_gpu_working_set_mb(void);

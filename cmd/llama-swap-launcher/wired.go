@@ -43,9 +43,6 @@ type wiredState struct {
 	totalMB  int64 // the Mac's memory
 	limitMB  int64 // iogpu.wired_limit_mb now; 0 is macOS's default
 	storedMB int64 // what the helper sets at every start; 0 for none
-	// defaultMB is macOS's default, as Metal reports it while the limit is
-	// 0; 0 when unknown.
-	defaultMB int64
 	helper    macos.LoginItemStatus // the helper's SMAppService status, corrected (helperState)
 	running   bool                  // the helper answers, as root
 	// pendingMB is a limit confirmed in Settings, waiting for the helper to
@@ -58,14 +55,15 @@ type wiredState struct {
 	storedErr error
 }
 
-// wiredFlow is the app's part: a limit waiting for the helper's approval,
-// and macOS's default, once read.
+// wiredFlow is the app's part: a limit waiting for the helper's approval.
+// macOS's default isn't shown as a number: Metal's working-set figure,
+// which the app used to show as it, isn't the kernel's limit, and nothing
+// says what that is (TODO item 92).
 type wiredFlow struct {
 	mu        sync.Mutex
 	pendingMB int64
 	cancel    context.CancelFunc // ends the wait
 	wait      int                // counts waits, so an old one doesn't clear a newer one's
-	macOSMB   int64              // macOS's default, from Metal at launch; 0 when unknown
 }
 
 func (w *wiredFlow) pending() int64 {
@@ -82,29 +80,6 @@ func (w *wiredFlow) stop() {
 		w.cancel()
 	}
 	w.pendingMB, w.cancel = 0, nil
-}
-
-// noteDefault reads macOS's default limit, at launch: Metal reports the
-// limit as the GPU's working set, which is macOS's default while
-// iogpu.wired_limit_mb is 0. Metal fixes the figure when the process
-// first uses the GPU, and keeps it whatever the limit becomes: an app
-// launched with the limit at 80 GB went on reporting 80 GB after it was
-// set back to 0 (2026-11-05). So it's read once, now, and only trusted if
-// the limit is 0; otherwise macOS's default goes without a number.
-func (w *wiredFlow) noteDefault() {
-	if limit, err := unix.SysctlUint32("iogpu.wired_limit_mb"); err == nil && limit == 0 {
-		mb := macos.GPUWorkingSetMB()
-		w.mu.Lock()
-		w.macOSMB = mb
-		w.mu.Unlock()
-	}
-}
-
-// defaultMB is macOS's default limit, as read at launch; 0 when unknown.
-func (w *wiredFlow) defaultMB() int64 {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.macOSMB
 }
 
 // helperState is the helper's SMAppService status, and whether it's
@@ -181,9 +156,6 @@ func (a *app) wiredState() wiredState {
 	case s.helper == macos.LoginItemNotFound:
 		s.unusable = "The app's helper is missing from it: install the app again."
 	}
-	if s.limitMB == 0 && lerr == nil {
-		s.defaultMB = a.wired.defaultMB()
-	}
 	return s
 }
 
@@ -204,11 +176,8 @@ func (s wiredState) suggestedMB() int64 {
 
 // now says what the limit is: macOS's default, or a size.
 func (s wiredState) now() string {
-	switch {
-	case s.limitMB != 0:
+	if s.limitMB != 0 {
 		return gbText(s.limitMB)
-	case s.defaultMB != 0:
-		return fmt.Sprintf("macOS's default, about %.0f GB", float64(s.defaultMB)/1024)
 	}
 	return "macOS's default"
 }
@@ -710,7 +679,6 @@ func (s wiredState) control() *control.GPUMemory {
 	return &control.GPUMemory{
 		TotalMB:     s.totalMB,
 		LimitMB:     s.limitMB,
-		DefaultMB:   s.defaultMB,
 		StoredMB:    s.storedMB,
 		Helper:      helperStatusName(s.helper),
 		Running:     s.running,

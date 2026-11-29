@@ -2,7 +2,7 @@ package macos
 
 /*
 #cgo CFLAGS: -fobjc-arc
-#cgo LDFLAGS: -framework ServiceManagement -framework Metal -framework Foundation
+#cgo LDFLAGS: -framework ServiceManagement -framework Foundation
 #include <stdlib.h>
 #include "wired.h"
 */
@@ -72,9 +72,3 @@ func HelperRequest(service, requirement, op string, mb int64, timeout time.Durat
 	return HelperReply{OK: ok == 1, Error: C.GoString(cerr), UID: int64(uid), Limit: int64(limit), Stored: int64(stored)}, nil
 }
 
-// GPUWorkingSetMB is how much memory Metal says the GPU should use, in MB:
-// the GPU's wired limit, so with iogpu.wired_limit_mb at 0, macOS's
-// default (79626 MB, about 78 GB, of a 96 GB Mac). Metal fixes it when the
-// process first uses the GPU, so it's the limit as it was then. 0 if
-// there's no GPU.
-func GPUWorkingSetMB() int64 { return int64(C.lsl_gpu_working_set_mb()) }

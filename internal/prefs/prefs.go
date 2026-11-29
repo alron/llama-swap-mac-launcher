@@ -60,6 +60,11 @@ type Prefs struct {
 	// its security.cors in the managed config folder, so it applies only
 	// with ConfigDirManaged.
 	CORS CORS `json:"cors"`
+	// HTTPS has llama-swap serve HTTPS with the user's own certificate and
+	// key (TODO item 35). Only written once something's set, so a file
+	// without it is one an older app, which refuses keys it doesn't know,
+	// still reads.
+	HTTPS HTTPS `json:"https,omitzero"`
 	// Env adds to, or overrides, the environment llama-swap starts with.
 	Env map[string]string `json:"env"`
 	// AutoStart starts llama-swap when the app launches.
@@ -368,6 +373,63 @@ func (p Prefs) ManagesCORS() bool {
 
 // checkCORS checks CORS as llama-swap would (its security.go): origins
 // are scheme://host[:port] with nothing after, and restricting needs one.
+// HTTPS is llama-swap serving HTTPS, as -tls-cert-file and -tls-key-file,
+// with a certificate and key the user has (TODO item 35). The files are
+// checked when they're chosen and when llama-swap starts (certs.Load), not
+// here: they may be on a disk that isn't mounted yet.
+type HTTPS struct {
+	On bool `json:"on"`
+	// Certificate is the PEM file with the certificate, best followed by
+	// its authority's intermediates (a bundle); Key, its private key's.
+	// Shown and saved with "~/".
+	Certificate string `json:"certificate"`
+	Key         string `json:"key"`
+	// LinkHost is the name in links to llama-swap, such as Open llama-swap
+	// UI's. Empty, the app picks one from the certificate (certs.LinkHost).
+	LinkHost string `json:"linkHost,omitempty"`
+}
+
+// CertificatePath and KeyPath are the HTTPS files, "~/" expanded.
+func (p Prefs) CertificatePath() string { return ExpandHome(p.HTTPS.Certificate) }
+func (p Prefs) KeyPath() string         { return ExpandHome(p.HTTPS.Key) }
+
+// LoopbackOnly reports whether listen, a host and port, is reachable from
+// this Mac only: a certificate from a public authority can't name such an
+// address, so HTTPS isn't offered there until the app makes self-signed
+// ones (TODO item 35). An empty host is every interface, as for llama-swap.
+func LoopbackOnly(listen string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func (p Prefs) checkHTTPS() error {
+	h := p.HTTPS
+	if h.LinkHost != "" && net.ParseIP(h.LinkHost) == nil && strings.ContainsAny(h.LinkHost, "/:@ \t") {
+		return fmt.Errorf("https: the address for links, %q, should be a name or address alone, such as llama.example.com, "+
+			"with no scheme, port or path", h.LinkHost)
+	}
+	if !h.On {
+		return nil
+	}
+	switch {
+	case LoopbackOnly(p.ListenAddr()):
+		return fmt.Errorf("https: llama-swap listens on %s, on this Mac only, and a certificate can't name that address. "+
+			"Listen on 0.0.0.0, or this Mac's address on the network (the General tab)", p.ListenAddr())
+	case h.Certificate == "" || h.Key == "":
+		return errors.New("https: choose the certificate and its private key")
+	case !filepath.IsAbs(p.CertificatePath()) || !filepath.IsAbs(p.KeyPath()):
+		return errors.New("https: the certificate and key need whole paths, from / or ~/")
+	}
+	return nil
+}
+
 func (p Prefs) checkCORS() error {
 	seen := map[string]bool{}
 	for _, o := range p.CORS.AllowedOrigins {
@@ -681,6 +743,9 @@ func (p Prefs) Validate() error {
 	if err := p.checkCORS(); err != nil {
 		return err
 	}
+	if err := p.checkHTTPS(); err != nil {
+		return err
+	}
 	if p.AppAPIKey != "" && !seen[p.AppAPIKey] {
 		return fmt.Errorf("appApiKey: %q isn't one of the API keys", p.AppAPIKey)
 	}
@@ -697,8 +762,8 @@ var reservedFlags = map[string]string{
 	"listen":         "is set by the app, from the listen address preference",
 	"config-dir":     "is set by the app, from the config folder setting",
 	"watch-config":   "is a setting: watchConfig, or Reload the config when it changes in Settings",
-	"tls-cert-file":  "isn't supported: the app watches llama-swap over plain HTTP, so it couldn't follow it serving HTTPS",
-	"tls-key-file":   "isn't supported: the app watches llama-swap over plain HTTP, so it couldn't follow it serving HTTPS",
+	"tls-cert-file":  "is a setting: https, or HTTPS on the Security tab in Settings",
+	"tls-key-file":   "is a setting: https, or HTTPS on the Security tab in Settings",
 	"listen-tailcat": "isn't supported: a second listener, which the app can't watch or check for API keys",
 	"validate":       "would make llama-swap check its config and exit at once",
 	"version":        "would make llama-swap print its version and exit at once",

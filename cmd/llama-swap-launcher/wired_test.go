@@ -10,13 +10,9 @@ import (
 
 const gb = 1024 // MB
 
-// A 96 GB Mac, as the development Mac is: macOS's default about 78 GB.
+// A 96 GB Mac, as the development Mac is.
 func mac96(helper macos.LoginItemStatus, limit, stored int64) wiredState {
-	s := wiredState{totalMB: 96 * gb, limitMB: limit, storedMB: stored, helper: helper, running: helper == macos.LoginItemEnabled}
-	if limit == 0 {
-		s.defaultMB = 79626
-	}
-	return s
+	return wiredState{totalMB: 96 * gb, limitMB: limit, storedMB: stored, helper: helper, running: helper == macos.LoginItemEnabled}
 }
 
 // What a Save does, from what's in effect and what was saved. Only a
@@ -92,7 +88,7 @@ func TestWiredDescribe(t *testing.T) {
 		s    wiredState
 		want string
 	}{
-		{mac96(off, 0, 0), "Now macOS's default, about 78 GB."},
+		{mac96(off, 0, 0), "Now macOS's default."}, // no number: none is reliable (TODO item 92)
 		{mac96(enabled, 84*gb, 84*gb), "In effect: 84 GB, set again by the app's helper at every startup."},
 		{waiting, "Waiting for you to allow the app's helper in System Settings"},
 		{mac96(approval, 0, 0), "The app's helper isn't allowed to run"},
