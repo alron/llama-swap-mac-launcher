@@ -35,7 +35,7 @@ export CGO_ENABLED := 1
 export CGO_CFLAGS  := -O2 -g -mmacosx-version-min=$(MIN_MACOS)
 export CGO_LDFLAGS := -mmacosx-version-min=$(MIN_MACOS)
 
-.PHONY: dev run release publish tap icons test vet lint sec vuln clean
+.PHONY: dev run release publish tap icons screenshots test vet lint sec vuln clean
 
 # dev builds "Llama Swap Launcher Dev.app": the .dev bundle ID, signed with
 # the Developer ID certificate, not notarized. The .app path contains
@@ -64,6 +64,13 @@ icons:
 # run launches the dev app through LaunchServices, which is how it gets its
 # own Local Network permission. Note that `open` passes this shell's
 # environment to the app; a Finder launch doesn't.
+# The README's screenshots (docs/screenshots.md): each PNG in DIR that the
+# README uses, converted to sRGB and re-encoded without metadata, into
+# docs/images. Look every one over before committing it.
+screenshots:
+	@test -n "$(DIR)" || { echo "usage: make screenshots DIR=<folder with the new captures>" >&2; exit 2; }
+	go run ./packaging/screenshots convert -out docs/images "$(DIR)"
+
 run: dev
 	open "$(DEV_APP)"
 

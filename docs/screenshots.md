@@ -89,14 +89,22 @@ Every Settings shot: the release app, any tab, edited as listed, then
 
 ## After capturing (Claude's part)
 
-1. **sRGB:** `sips --matchTo "/System/Library/ColorSync/Profiles/sRGB Profile.icc"`
-   on each, so they look the same in any browser.
-2. **Re-encoded with Go's `image/png`,** which drops the display profile, EXIF
-   and XMP: no camera-style metadata, no capture time, no display name.
-3. **Looked over, every one,** for anything personal. The privacy check before
-   a push reads text, not images. Other apps' menu-bar items are filled with
-   black.
-4. **Into `docs/images/`** under the same names. The README's alt text and
-   the paragraph around each image are checked against what it now shows.
-5. **Recorded:** the date and version in CLAUDE.md's screenshots note, and
+1. **Convert:** `make screenshots DIR=<the folder>` takes each PNG there whose
+   name the README uses, converts it to sRGB with `sips --matchTo` (so it
+   looks the same in every browser), re-encodes it with Go's `image/png`
+   (which drops the display profile, EXIF, XMP and capture time), writes it
+   into `docs/images/`, and checks that nothing but the image is left. It
+   lists anything it skipped, and any shot that wasn't in the folder.
+2. **Look over every one** for anything personal: the privacy check before a
+   push reads text, not images.
+3. **Fill other apps' menu-bar items with black,** where any crept in, in
+   pixels from the image's top left:
+
+   ```sh
+   go run ./packaging/screenshots fill docs/images/menu-paused.png 400,0,485,24
+   ```
+
+4. **Check the README** around each image: its alt text, and the paragraph
+   describing it, against what it now shows.
+5. **Record** the date and version in CLAUDE.md's screenshots note, and
    anything new learned here.
