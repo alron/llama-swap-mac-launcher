@@ -136,7 +136,22 @@ Items keep their numbers; a new one takes the next, from 96. When one is done, i
 
 <!-- Item 95 starts a list of its own. -->
 95. **HTTPS with a certificate the app makes, and keeping certificates current** (the maintainer, 2026-11-28; later; the follow-up to item 35).
-    - **Self-signed:** generating a key and certificate with Go's `crypto/x509`, no `openssl` needed, stored `0600` in the app's folder. HTTPS on `127.0.0.1` then becomes possible, since the app's own requests already trust the configured certificate byte for byte. Clients have to trust it themselves.
+    - **Self-signed, through a local CA** (the maintainer, 2026-11-28, with ideas from a conversation in another project; to validate before building):
+      - **A CA the app makes, and leaf certificates it signs:** the CA lives for years, the leaf for weeks to a few months. The app renews the leaf unattended before it expires, and restarts llama-swap to use it once it's idle, as Restart on update waits (item 65). Clients trust the CA once, so rotation doesn't reach them, and the app's own requests can verify against the CA rather than pin the leaf. Generated with Go's `crypto/x509`, no `openssl` needed. HTTPS on `127.0.0.1` then becomes possible.
+      - **Only local names:** `localhost`, `127.0.0.1` and `::1`, and this Mac's `name.local` (its Bonjour name). A name on the network wants a certificate from an authority, Let's Encrypt, or one made by hand (item 35's way).
+        - **In the CA itself, as X.509 name constraints, marked critical** (decided, the maintainer: "constraints are critical"), not only the app's policy: a client trusting the CA then trusts it for those names alone, and even a stolen CA key couldn't sign for anything else.
+        - **All of `.local`** (decided, the maintainer): the Mac can be renamed without clients trusting a new CA, and `.local` names only exist on the LAN. The constraints are what make the wider name safe.
+        - **To check:** that macOS's trust evaluation (`SecTrust`, so Safari, Chrome and other apps) enforces name constraints as Go's `crypto/x509` does, with a throwaway CA, before relying on them.
+      - **The CA's private key kept by macOS's own security, never on disk** (decided, the maintainer: whatever the system offers that's strongest, since browsers and llama-swap's clients will trust the CA, some with system-wide trust the user turns on):
+        - **a Secure Enclave key (P-256), first choice:** bound to this Mac's hardware, never extractable. It needs the team's keychain access group, which the app's provisioning profile allows (item 60) and the app hasn't used yet. To try first: signing without asking for Touch ID each time, since renewal runs unattended.
+        - **otherwise, a non-extractable keychain key,** where the Secure Enclave isn't available.
+        - Either way it signs through `SecKeyCreateSignature`, behind a Go `crypto.Signer` that `x509.CreateCertificate` takes, so the key never reaches Go's memory either.
+        - The leaf's key stays a file, since llama-swap reads it: `0600` in the app's folder, short-lived, and limited by the CA's constraints.
+      - **Getting clients to trust it:**
+        - exporting the CA's certificate (PEM), from `llsl` and from Settings;
+        - optionally trusting it on this Mac, behind macOS's own password prompt (`SecTrustSettings`);
+        - the README saying how other Macs, iPhones and Firefox-based browsers (which keep their own store unless told to use the system's) trust it.
+      - **Apple's rules for trusted certificates** (macOS 10.15 on): a leaf needs a subject alternative name and the server-auth extended key usage, and at most 825 days for a user-added CA. Short leaves are well inside that.
     - **Renewal, for both kinds** (the maintainer: self-signed certificates get the industry's ever-shorter lifetimes, "get ready to install new certs constantly"):
       - noticing the certificate's files change on disk and offering Restart, since llama-swap reads them only at start;
       - a notification before expiry.

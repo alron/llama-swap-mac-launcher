@@ -35,7 +35,7 @@ The open items (2026-11-28, after 0.3.7):
 - **Blocked:** 53 (browser login through a form) and 93 (keys for model servers, `proxyApiKey`, which item 47 would use), each on a llama-swap release that has it.
 - **0.4:** 47 (models, with the app's presets in place of macros, and routing, managed by the app).
 - **Not decided:** 94 (llama-swap v276's peer catalogs, which overlap the Peers tab's Fetch Models).
-- **Later:** 95 (self-signed certificates, and keeping certificates current) and 37 (Tailcat).
+- **Later:** 95 (self-signed certificates through a local CA, name-constrained to local names, its key in the Secure Enclave; and keeping certificates current) and 37 (Tailcat).
 
 ## Working in this repo
 
