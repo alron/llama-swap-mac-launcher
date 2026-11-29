@@ -35,7 +35,8 @@ type Prefs struct {
 	// expects to find it.
 	Listen string `json:"listen"`
 	// Args are extra llama-swap arguments, for flags newer than the app.
-	// The dialog doesn't show them; every flag the app knows is a setting.
+	// The dialog shows them, greyed out, but doesn't change them; every flag
+	// the app knows is a setting.
 	Args []string `json:"args"`
 	// WatchConfig runs llama-swap with -watch-config, so it reloads its
 	// config when the file, or the config folder, changes.

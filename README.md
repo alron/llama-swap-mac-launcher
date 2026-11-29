@@ -122,7 +122,7 @@ Everything the app leaves, and how to remove it:
 | What | Where | Removed by |
 |---|---|---|
 | Settings, the managed config folder, the last update check | `~/Library/Application Support/com.my-wang.llama-swap-launcher/` | `--zap`, or delete the folder |
-| Logs | `~/Library/Logs/com.my-wang.llama-swap-launcher/`, or wherever you put them (see [Logs](#logs)) | `--zap`, or delete them |
+| Logs | `~/Library/Logs/com.my-wang.llama-swap-launcher/`, or wherever you put them (see [Logs](#logs)) | `--zap` (the default folder only), or delete them |
 | macOS's own preferences file for the app (the file chooser's size and last folder) | `~/Library/Preferences/com.my-wang.llama-swap-launcher.plist` | `--zap`, or delete it |
 | The GPU memory limit's helper: the limit it keeps, and its log | `/Library/Application Support/com.my-wang.llama-swap-launcher.wired-limit/`, `/Library/Logs/com.my-wang.llama-swap-launcher.wired-limit.log` | `--zap`, or `sudo rm -r` both |
 | API keys and secret variables | Your login keychain (see [Files](#files)) | Keychain Access; Homebrew can't reach the keychain |
@@ -189,9 +189,11 @@ In the menu bar, the app shows **L→S**, and the arrow's colour is the status:
 
 - **the same colour as the letters:** llama-swap is working;
 - **grey:** something is in progress: llama-swap starting, stopping or
-  restarting, or a model loading or unloading;
+  restarting, waiting for its files at launch, or a model loading or
+  unloading;
 - **red:** something needs attention: llama-swap failed or isn't responding,
-  or a model's GPU backend has failed.
+  it refuses the app (over its API key, say), or a model's GPU backend has
+  failed.
 
 When llama-swap is stopped, the whole **L→S** is faded. While its
 inference is paused, only the letters are, and the arrow keeps its colour:
@@ -247,8 +249,8 @@ Flags can be written with one dash or two.
   file, and the GPU's memory limit (see [GPU memory](#gpu-memory)). A model
   whose GPU backend has failed shows as `GPU BACKEND FAILED`.
   Each peer (another llama-swap in the config's `peers:`) is checked through
-  llama-swap, the way requests reach it, and shows as `ok` or why not, such
-  as `connection refused`. "No route to host" usually means macOS is
+  llama-swap, the way requests reach it, and shows as `ok`, or as `NOT
+  ANSWERING:` and why, such as `connection refused`. "No route to host" usually means macOS is
   blocking the app's local network access. A peer doesn't affect the exit
   code, and one that's off takes up to 3 seconds to give up on.
 - **`start`** starts llama-swap unless it's already running. With `-wait` or
@@ -283,10 +285,14 @@ Flags can be written with one dash or two.
   directly, so it works even when the app isn't running. When llama-swap's
   output isn't saved, it prints the last lines the app keeps in memory
   instead (up to 100), and `-f` has nothing to follow.
+- **`check-update`** asks GitHub, through the app, whether a newer release
+  of the app is out (see [Updates](#updates)). It exits 9 if one is, 0 if
+  not, 1 if the check failed, and 3 if the app isn't running: it never
+  launches the app. `-json` gives what it found under `update`.
 
-On failure, `llsl` prints the reason on stderr. For exit codes 1, 5 and 6 it
-also prints llama-swap's last lines of output (up to 20), which the app keeps
-in memory whatever the log settings.
+On failure, `llsl` prints the reason on stderr. For exit codes 1, 5, 6 and 8
+it also prints llama-swap's last lines of output (up to 20), which the app
+keeps in memory whatever the log settings.
 
 `llsl` comes inside the app, and if the running app is a different version,
 it says so on stderr: that happens after an update while the old app is still
@@ -300,7 +306,7 @@ can't be reached at all by a newer `llsl`; it says that too, and exits 3.
 | 0 | OK. For `status`: llama-swap is ready and no model's GPU backend has failed. |
 | 1 | Failed: llama-swap couldn't start, or exited. For `status`: it isn't ready, or a model's GPU backend has failed. |
 | 2 | Usage error, including `-load` naming a peer's model or one that isn't in the config. |
-| 3 | The app isn't running (`status`, `unload`), or couldn't be launched (`start`, `restart`). |
+| 3 | The app isn't running (`status`, `unload`, `pause`, `resume`, `check-update`, and `logs` when llama-swap's output isn't saved), or couldn't be launched (`start`, `restart`). |
 | 4 | The config isn't valid. llama-swap was left as it was. |
 | 5 | The model given to `-load` didn't load. |
 | 6 | Timed out. |
@@ -315,12 +321,12 @@ can't be reached at all by a newer `llsl`; it says that too, and exits 3.
   "ok": true,
   "status": {
     "appPid": 31539,
-    "appVersion": "0.3.0",
+    "appVersion": "0.3.7",
     "bundleID": "com.my-wang.llama-swap-launcher",
     "state": "ready",
     "pid": 31590,
     "listen": "127.0.0.1:8080",
-    "version": "v269 (9fbc47c)",
+    "version": "v277 (1112737)",
     "binary": "/opt/homebrew/bin/llama-swap",
     "config": "/path/to/llama-swap.yaml",
     "configDir": "/Users/you/Library/Application Support/com.my-wang.llama-swap-launcher/llama-swap.d",
@@ -378,7 +384,8 @@ can't be reached at all by a newer `llsl`; it says that too, and exits 3.
   preference unloaded it. It stays after the model is unloaded, when
   `faulted` has cleared, so a script can see that a fault happened.
 - `update`, once a check has found a newer release of the app: `current`
-  (this app's version), `latest`, `available` (`true`), `url` (its release
+  (this app's version), `latest`, `available` (`true` when GitHub has a
+  newer release; with only `installed`, it may be `false`), `url` (its release
   page), `checked` (when) and `homebrew` if Homebrew manages this copy, so
   it updates with `brew upgrade --cask llama-swap-launcher`. `installed`
   is a newer version installed over the running app, which it hasn't
@@ -418,7 +425,9 @@ config says.
 - **After editing llama-swap's config:** `llsl restart -wait`. Exit 4 means
   the config is invalid; the reason is on stderr, and the previous llama-swap
   is still running. Exit 1 means the new one didn't come up; check the log
-  lines printed with it.
+  lines printed with it. It can also mean the restart was refused before it
+  began, such as for a missing binary or an HTTPS certificate that has
+  expired: stderr says why, and the previous llama-swap is still running.
 - **Check that a model actually works:** `llsl start -load MODEL`, which
   exits 5 if it doesn't load. llama-swap loads models on demand, so a
   successful restart alone doesn't prove every model's command line is right.
@@ -481,11 +490,11 @@ misspelling, is reported as an error rather than ignored.
 | `watchConfig` | `false` | Pass `-watch-config`, so llama-swap reloads its config when the file, or the config folder, changes. It checks every 2 seconds. A reload unloads every model, and cuts off any request in progress (checked with llama-swap v266). |
 | `configDirMode` | `"off"` | Whether llama-swap also reads a folder of config files (`-config-dir`): `"off"`, `"own"` (`configDir`) or `"managed"` (the app's own folder). See [Config folder](#config-folder). |
 | `configDir` | `""` | Your own config folder, with `"own"`. The app never writes there. |
-| `https` | not set | llama-swap serving HTTPS (see [HTTPS](#https)): `on`, `certificate` and `key` (PEM files), and optionally `linkHost`, the name for links. Only written once something's set. |
+| `https` | not set | llama-swap serving HTTPS (see [HTTPS](#https)): `on`, `certificate` and `key` (PEM files), and optionally `linkHost`, the name for links. With `on`, `listen` must be beyond this Mac (not `127.0.0.1`, `::1` or `localhost`), or the file doesn't load. Only written once something's set. |
 | `manageApiKeys` | `false` | With the managed folder, list the API keys in llama-swap's `apiKeys` for it, so it requires them. See [API keys](#api-keys). |
 | `peers` | `[]` | The peers the app manages, each with `name`, `url`, `keyVariable` (a secret variable, or `""`), `models` (from those it lists), `customModels` (added with **Add**; only written when there are some), optionally `timeouts` (`responseHeader`, `connect`, `keepalive`, in seconds, as llama-swap names them), and `"disabled": true` for one that's turned off. Used with the managed folder; see [Peers](#peers). |
 | `cors` | off | Which web pages may use llama-swap: `restrict`, `allowedOrigins`, `allowCredentials`, `allowPrivateNetwork` and `maxAge`, as llama-swap's `security.cors` names them. Used with the managed folder; see [Web pages](#web-pages). |
-| `args` | `[]` | Extra llama-swap arguments, for flags newer than the app. Settings doesn't show them. Not `-config`, `-listen`, `-config-dir` or `-watch-config`, which are settings above, nor the TLS flags, `-validate` or `-version`. A `-watch-config` here from an earlier version becomes `watchConfig` when the file is read. |
+| `args` | `[]` | Extra llama-swap arguments, for flags newer than the app. Settings shows them, greyed out, on the General tab when there are any, but they're changed here. Not `-config`, `-listen`, `-config-dir`, `-watch-config` or the TLS flags, which are settings (`https` for the TLS flags), nor `-validate`, `-version` or `-listen-tailcat` (a second listener, which the app can't watch); a file with one doesn't load. A `-watch-config` here from an earlier version becomes `watchConfig` when the file is read. |
 | `env` | `{}` | Environment variables for llama-swap and the commands its config runs, e.g. `{"HF_TOKEN": "…"}`. Values are used exactly as typed, quotes included; for a path with spaces, see [Good to know](#good-to-know). |
 | `autoStart` | `true` | Start llama-swap when the app opens. |
 | `healthCheckSeconds` | `60` | How often to check that llama-swap still answers. |
@@ -586,7 +595,7 @@ The app writes them to `peers.yaml` in its config folder each time it
 starts llama-swap; the key goes in as `${env.NAME}`, never the key itself.
 llama-swap sends that key to the peer with every request, so choose a
 variable meant for that peer. With an `http://` URL, the key crosses the
-network unencrypted, as llama-swap's own keys do (see [Security](#security)).
+network unencrypted (see [Security](#security)).
 An `https://` peer works when macOS trusts its certificate: a public
 service's does; a self-signed one has to be trusted on this Mac first, or
 both Fetch Models and llama-swap refuse it.
@@ -772,8 +781,8 @@ The app's own checks are left out of llama-swap's output: its `/health`
 checks, `llsl status`'s peer checks, and the once-a-minute look at
 `/running` for **Mark models whose server program was updated**. In
 llama-swap's own log and web UI, every request the app makes names it and
-its version as the User-Agent (`llama-swap-launcher/0.3.2`), and the checks
-as `llama-swap-launcher-healthcheck/0.3.2`. Each log is rotated at 10 MB,
+its version as the User-Agent (`llama-swap-launcher/0.3.7`), and the checks
+as `llama-swap-launcher-healthcheck/0.3.7`. Each log is rotated at 10 MB,
 keeping 5 old files.
 Changes apply when you save, or, for hand edits of `prefs.json`, at
 llama-swap's next start. A log in Desktop, Documents, Downloads, iCloud Drive
@@ -793,7 +802,7 @@ problems that need you come as macOS notifications:
 
 | Notification | When |
 |---|---|
-| **llama-swap stopped with a problem** (time-sensitive) | It kept crashing, macOS blocked it, or it couldn't start. Click it for the alert with llama-swap's last lines. |
+| **llama-swap stopped with a problem**, **llama-swap couldn't start** or **macOS blocked llama-swap** (time-sensitive) | It kept crashing; it never ran (its files still missing after the wait at launch, say); or Gatekeeper refused it. Click it for the alert with llama-swap's last lines. |
 | **llama-swap isn't responding** (time-sensitive) | It stopped answering the app's health checks. |
 | ***model*'s GPU backend has failed** (time-sensitive) | A model's Metal backend failed, so every request to it fails. **Unload** unloads it; click it for the alert offering the same. |
 | **llama-swap restarted** | It exited unexpectedly, and the app started it again. |
@@ -802,15 +811,18 @@ problems that need you come as macOS notifications:
 
 Updates add three ordinary ones: a newer release found by the daily check,
 a newer version installed that the app won't restart into by itself, and,
-if you ask, the restart into one (see [Updates](#updates)).
+if you ask, the restart into one (see [Updates](#updates)). One more says
+**The GPU's memory limit is set** once you've allowed its helper in System
+Settings, since that finishes later than the Save (see
+[GPU memory](#gpu-memory)).
 
 These replace the alerts for the first and third problems. A notification goes
 away when its problem does, and all of them when the app quits. **Not
 responding** and **can't follow** wait until their problem has lasted 10
 seconds, so a moment's break, such as llama-swap reloading its config after
-a Save, posts nothing. Nothing
-notifies for what you did yourself in the menu or Settings, for `llsl`'s
-requests (its caller gets the answer), or for a pause.
+a Save, posts nothing. Otherwise nothing notifies for what you did yourself
+in the menu or Settings, for `llsl`'s requests (its caller gets the answer),
+or for a pause.
 
 macOS asks once whether the app may post them. After that, what gets
 through is up to System Settings → Notifications → Llama Swap Launcher:
@@ -857,7 +869,8 @@ itself, about half a minute later, once llama-swap has no requests in
 flight and no Settings window or other dialog is open. llama-swap is
 stopped and started again; a pause carries over, whatever **Keep inference
 paused when Llama Swap Launcher restarts** says, since you didn't choose
-the restart. The app first checks the new copy's signature against its
+the restart, as long as **Keep inference paused when llama-swap restarts**
+is on (the default). The app first checks the new copy's signature against its
 own (its bundle ID and the team that signed it), and never opens a copy
 that's half-copied or signed by anyone else. **Notify after an update
 restart**, under it, posts a notification when it has.
@@ -872,7 +885,7 @@ does the same.
 ### GPU memory
 
 On Apple Silicon the GPU shares the Mac's memory, and macOS lets it use
-only part of it; Settings shows how much on your Mac. A bigger model fits
+only part of it, without saying how much. A bigger model fits
 if the GPU may use more. `sudo sysctl iogpu.wired_limit_mb=…` raises the
 limit until the Mac restarts; **Raise the GPU's memory limit** (Settings… →
 Tweaks) does it for you, and again at every startup. Set it in whole GB.
@@ -928,7 +941,7 @@ Tweaks) does it for you, and again at every startup. Set it in whole GB.
 |---|---|
 | The launcher log | `~/Library/Logs/com.my-wang.llama-swap-launcher/launcher.log` by default; see [Logs](#logs). |
 | llama-swap's own log | `~/Library/Logs/com.my-wang.llama-swap-launcher/llama-swap.log` by default, when its output has a file of its own. |
-| Preferences, control socket, pidfile, the last update check | `~/Library/Application Support/com.my-wang.llama-swap-launcher/` |
+| Preferences, the managed config folder (`llama-swap.d`), control socket, pidfile, a kept pause (`paused`), the last update check | `~/Library/Application Support/com.my-wang.llama-swap-launcher/` |
 | macOS's own preferences file for the app (the file chooser's size and last folder) | `~/Library/Preferences/com.my-wang.llama-swap-launcher.plist` |
 | The GPU memory limit's helper | Its limit in `/Library/Application Support/com.my-wang.llama-swap-launcher.wired-limit/`, its log in `/Library/Logs/com.my-wang.llama-swap-launcher.wired-limit.log`; root's (see [GPU memory](#gpu-memory)). |
 | API keys and secret variables | Your login keychain, as "Llama Swap Launcher: llama-swap API key LLSL_…" and "Llama Swap Launcher: secret environment variable …" (Keychain Access can show and delete them). |
@@ -950,11 +963,13 @@ Tweaks) does it for you, and again at every startup. Set it in whole GB.
   servers don't; the next time the app opens, it stops them first.
 - **llama-swap on a disk that mounts after login,** such as a ZFS pool, an
   external drive or a network share: when the app opens and llama-swap's
-  binary, its config, or your own config folder isn't there yet, it waits for
+  binary (if Settings names one), its config, your own config folder, or,
+  with HTTPS on, the certificate or its key isn't there yet, it waits for
   them, for up to 5 minutes, with the menu showing `waiting for its files`
   and the path; **Stop** ends the wait. Then it starts llama-swap as usual.
   If they're still missing after 5 minutes, it says which, and you can
-  **Start** once the disk is mounted. `llsl start` waits along with it. Keep
+  **Start** once the disk is mounted. `llsl start` and `llsl restart` wait
+  along with it. Keep
   models on the same disk as the binary or the config, so that once those
   are there, the models are too. Only an opening waits: **Start** fails at
   once if a file is missing.
@@ -993,7 +1008,7 @@ is suggested), with what's needed to look into a problem:
   chip and memory, the state, how the app is set up, and the GPU's memory
   limit, with whether its helper answers;
 - the status, as `llsl status -json` gives it;
-- the preferences, llama-swap's config, and the logs (each current file and
+- the preferences, llama-swap's config and its config folder's files, and the logs (each current file and
   the one before it, and the GPU memory helper's last 200 lines);
 - llama-swap's last 100 lines of output, from the app's memory.
 
@@ -1037,10 +1052,15 @@ What the app trusts, and what it doesn't protect against:
 - **The keychain protects keys at rest:** in files, backups and diagnostics
   they're never in plain text. While llama-swap runs, they're in its
   environment, where your own programs can read them.
-- **No encryption on the network.** llama-swap speaks plain HTTP, so API
-  keys and prompts cross the LAN unencrypted. llama-swap's TLS flags aren't
-  supported under the app (its health monitor speaks HTTP), so on an
-  untrusted network, keep llama-swap on `127.0.0.1`.
+- **Encryption on the network is up to you.** llama-swap speaks plain HTTP
+  unless you turn on [HTTPS](#https), so by default API keys and prompts
+  cross the LAN unencrypted: on an untrusted network, use HTTPS, or keep
+  llama-swap on `127.0.0.1`. With HTTPS, what crosses the network between
+  clients and llama-swap is encrypted, but llama-swap's own requests to a
+  peer with an `http://` URL still aren't. The certificate's private key is
+  a file llama-swap reads: keep it readable by you alone (Settings warns
+  otherwise). The app's own requests trust exactly the certificate you
+  chose, whatever its names.
 - **Keys matter even locally:** see [API keys](#api-keys) for what a
   llama-swap without them allows, on `127.0.0.1` too.
 - **The internet:** the app itself connects to it only to check GitHub for
@@ -1050,7 +1070,7 @@ What the app trusts, and what it doesn't protect against:
 
 ## Building from source
 
-Needs Go 1.27 or later and Apple's Command Line Tools. Signing needs a
+Needs Go 1.27.4 or later and Apple's Command Line Tools. Signing needs a
 Developer ID Application certificate; notarizing needs a `notarytool`
 keychain profile.
 

@@ -89,7 +89,8 @@ type Status struct {
 	AppVersion string `json:"appVersion"`
 	BundleID   string `json:"bundleID"`
 	// State is llama-swap's: stopped, starting, ready, paused, not
-	// responding, stopping, restarting (after a crash) or failed.
+	// responding, running (but refusing the app), stopping, restarting
+	// (after a crash), waiting for its files (at launch) or failed.
 	State string `json:"state"`
 	// Paused says llama-swap's inference is paused: its local models are
 	// unloaded, and requests for them refused until it's resumed.
