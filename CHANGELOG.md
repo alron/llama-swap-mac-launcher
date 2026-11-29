@@ -3,11 +3,8 @@
 What changed in each release. Versions before 0.2.1 were shared privately,
 not published; they're listed for people who had them.
 
-## Unreleased
+## 0.3.7 (2026-11-28)
 
-- Tested with llama-swap v277. Its security fix (cross-site requests that
-  carry a browser's login are refused) closes the gap the README described
-  under Web pages, which now says so.
 - **HTTPS** (Settings → Security, off by default): llama-swap can serve
   HTTPS with a certificate and key you have, such as one from a public
   authority for a name on your network. It's offered while llama-swap
@@ -28,6 +25,9 @@ not published; they're listed for people who had them.
   78 GB"): it was Metal's estimate of what the GPU should use, not the
   limit itself, and nothing reports that. `llsl status -json` drops
   `gpuMemory.defaultMB`.
+- Tested with llama-swap v277. Its security fix (cross-site requests that
+  carry a browser's login are refused) closes the gap the README described
+  under Web pages, which now says so.
 
 ## 0.3.6 (2026-11-10)
 
