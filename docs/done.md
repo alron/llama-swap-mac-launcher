@@ -250,7 +250,52 @@ From use after publishing:
     - **Also:** item 27's warning and its Save confirmation count the managed keys; Collect Diagnostics includes the folder's files, redacted like the config; `llsl status -json` and the README cover the new settings.
     - **Downgrades:** 0.2.x refuses keys it doesn't know (item 12), so after 0.3.0 has saved `prefs.json`, an older app shows an alert naming the first new key. Going back means deleting the new keys by hand; the changelog says so.
 
-Item 35, TLS, is open: see the [roadmap](roadmap.md).
+35. **HTTPS, with a certificate and key the user has** (the maintainer, 2026-10-18; decided 2026-11-28; **built and verified hands-on 2026-11-28, released in 0.3.7**). Some people want llama-swap on HTTPS, which the app refuses today (item 28). llama-swap reads `-tls-cert-file` and `-tls-key-file` once, at start, and then serves only HTTPS on the listen address; its own default port with TLS is 8443.
+    - **Only beyond this Mac, for now** (the maintainer): a certificate from a public authority can't name `localhost` or `127.0.0.1`, so HTTPS is offered only when llama-swap listens beyond this Mac (not on `127.0.0.1`, `::1` or `localhost`), until self-signed certificates come.
+    - **Settings → Security, a section of its own, under Web pages:**
+      - **Serve llama-swap over HTTPS**, greyed out while llama-swap listens on this Mac only, with the reason. Save refuses it with a loopback address, pointing to General.
+      - **Certificate** and **Private key**, each a path with **Choose…**, shown and saved with `~` (item 62).
+      - **Address for links:** empty means automatic, the placeholder showing what that is: this Mac's own hostname when the certificate covers it, otherwise the certificate's first name that isn't a wildcard. Typed, it's used as given (the maintainer: "more options for people to do things their weird own ways").
+      - **A status line** says what the app read: the name, the issuer, the expiry date, and the link that Open llama-swap UI will use.
+      - **Needs no managed config folder:** these are command-line flags, unlike Web pages.
+    - **Settings → General: the port as a field of its own,** beside the address (the maintainer). Ticking HTTPS changes port 8080 to 8443, and unticking changes 8443 back, at once, in the dialog. Any other port is the user's choice and is left alone. `prefs.json` keeps `listen` as one `host:port` string, so older versions still read it.
+    - **Checked at Save, refused:** a file that can't be read, a key that doesn't match the certificate (`tls.LoadX509KeyPair`), an expired certificate. llama-swap's `-validate` doesn't check TLS, so a bad pair would otherwise only show as llama-swap stopping at start.
+    - **Checked, warned in the status line:**
+      - a certificate file without its intermediates (one certificate, not self-signed): choose the bundle;
+      - a key readable by other users;
+      - a certificate that names neither this Mac nor the address for links.
+    - **Without UI:**
+      - **The app's own requests** (the monitor, `-load`, the peer checks) go to `127.0.0.1` over HTTPS and trust exactly the configured certificate, compared byte for byte, not by name. So the name doesn't matter to them, and a self-signed certificate will work the same way.
+      - **Open llama-swap UI** uses `https://<address for links>:<port>/ui`.
+      - **The flags leave `args`' refused list** and become settings, as `-watch-config` did (item 34). In `args` they stay refused, pointing to the setting.
+      - **Item 91's wait at launch** covers the certificate and key too.
+      - **`llsl status`** shows `https://` in the listen line and a line with the certificate's name and expiry; the JSON gets the same fields (README).
+    - **Testing:** the maintainer has a wildcard certificate from a public authority, with its bundle, for the LAN's domain.
+    - **With it:**
+      - **README:** the Security and General sections, `llsl status`, the JSON.
+      - **The screenshots of both tabs,** the maintainer's to retake.
+      - **Peers and scripts** that point at this llama-swap switch to `https://`.
+    - **Built:** as decided.
+      - `internal/certs` reads the pair as llama-swap will (`tls.X509KeyPair`) and makes the status line's facts and warnings.
+      - The supervisor's status carries the certificate llama-swap was started with. The app's requests trust exactly it, through `health.NewClientTrusting`: `InsecureSkipVerify` with a byte-for-byte `VerifyConnection`, annotated for gosec; `VerifyConnection` still runs with the usual checks off, which a test shows. Fetch Models keeps normal trust.
+      - The dialog's status line comes from Go as the fields change (`lsl_describe_https`, as Fetch Models' bridge).
+      - The address for links, left empty, picks this Mac's own name when the certificate covers it, then this Mac's short name under a wildcard's domain, then a plain name.
+      - The status JSON's `https` object has `names`, `expires` and `url`.
+    - **Tested:**
+      - **Unit tests:** test-made chains (a bundle and a certificate alone, a mismatched, an expired and a self-signed pair), the pinned client against `httptest`, the split address, Save's checks and the status line.
+      - **A test program on the real dialog:** the port switch (8080 and 8443, any other port left alone, an empty one following), the loopback rule, the status line, and the reply.
+      - **The real-llama-swap test `TestRealLlamaSwapHTTPS`:** llama-swap v277 serving HTTPS with a test-made certificate for another name; a monitor trusting exactly it follows it at `127.0.0.1`, one with ordinary trust can't.
+    - **Verified hands-on (2026-11-28,** the dev app on `0.0.0.0` with the maintainer's wildcard certificate from a public authority):
+      - **Serving:** ready over HTTPS, with the peer check going through it. The whole chain was served and verified at the Mac's name, `127.0.0.1` was refused by name, and plain HTTP was refused.
+      - **In the browser:** Open llama-swap UI opened with no warnings, and the browser's certificate inspection showed no errors.
+      - **The Security tab:**
+        - the certificate-alone file was warned about;
+        - the authority's intermediates file, chosen as the certificate, was refused at Save as not the key's;
+        - the port switched only from 8080 or an empty field;
+        - `127.0.0.1` turned the section's status red, and the box greyed out once unticked.
+      - **The first connection** from the network was held by macOS's firewall and Little Snitch until allowed, as for anything listening beyond this Mac.
+    - **Deferred:** self-signed certificates, noticing a renewed certificate, and a notification before expiry are item 95.
+    - **Found at release:** CI's govulncheck reported GO-2026-6859, a `net/http` HTTP/1 server crash fixed in Go 1.27.4. It's unreachable, as the app serves no HTTP, but `go.mod` moved to 1.27.4 and the release was rebuilt with it.
 
 36. **Managed peers** (decided with the maintainer 2026-10-18, the next 0.3 item; **built and verified hands-on 2026-10-18** on `managed-config`; **done**):
     - **Verified hands-on by the maintainer** with a real peer and its key as a secret variable:
@@ -1382,6 +1427,14 @@ Two changes the maintainer asked for after 0.3.4, from using it (2026-11-07), bu
     - **Verified with the dev build (2026-11-10):** with its binary moved aside, the app showed `waiting for its files`, naming it, and a `llsl start -wait` waited along. When the binary came back 22 seconds later, the app started llama-swap within a second; it was ready 2 seconds after, and the `llsl` call exited 0.
     - **Confirmed (2026-11-10)** on the Mac whose llama-swap, config and models are on a ZFS pool: after `brew upgrade` to 0.3.6 and a reboot, the menu showed "waiting for its files" after login, the pool's volumes mounted 10 to 15 seconds later, and llama-swap started by itself, with no alert and nothing to click.
 
+## Item 92
+
+92. **Don't show Metal's figure as macOS's default** (the maintainer, 2026-11-10; found with item 90's check; **done 2026-11-28, released in 0.3.7**).
+    - **The problem:** with the limit at 0, Settings → Tweaks and `llsl status` say "macOS's default, about N GB". N is Metal's `recommendedMaxWorkingSetSize`, read at launch. On the Mac with 256 GB it said about 240 GB, which the maintainer doubts is the real default wired limit; on the development Mac it said 79626 MB of 96 GB (81%). The two don't fit one rule, and nothing exposes the true default: `sysctl iogpu` only shows the 0. Metal's figure is its estimate of what the GPU can use without hurting performance; it follows a limit once one is set, but at 0 nothing says it equals the kernel's default.
+    - **It decides nothing:** the suggestion is the Mac's memory less a reserve. It only shows in the Tweaks line, in `llsl status`, in the JSON's `defaultMB` and in the diagnostics.
+    - **Decided (the maintainer):** drop it. "It doesn't buy anything keeping it there other than a number that may or may not be valid. The number we set, we absolutely can display." So: "Now macOS's default." in Tweaks, "macOS's default" in `llsl status`, no `defaultMB` in the JSON (the README's field list follows, and the changelog says so), and none in the diagnostics. Remove `noteDefault`, `GPUWorkingSetMB` and the Metal framework, if nothing else uses them.
+    - **Done:** as decided. `noteDefault`, `GPUWorkingSetMB`, the Objective-C that read Metal, and the Metal framework are gone; Tweaks says "Now macOS's default.", `llsl status` "macOS's default (the Mac has N GB)", and `gpuMemory.defaultMB` is gone from the JSON (the README and changelog say so). Tested: the tests that showed the figure now expect none; on the development Mac, `llsl status` says "macOS's default (the Mac has 96 GB)".
+
 ## Milestone 7 results (2026-11-06)
 
 The Homebrew cask, from our own tap: the plans are in CLAUDE.md, "Signing, notarization, distribution". From our own tap only, with no submission to Homebrew's own repository, so installs and upgrades are managed by `brew`. **Done before 0.3.3's release** (the maintainer, 2026-11-01 and 2026-11-03), so that release tested `make publish` updating the cask in the tap, made public that day; its real tests were 0.3.3's and 0.3.4's upgrades (below).
@@ -1500,3 +1553,4 @@ The status section's account of the project, as it stood on 2026-10-31, when the
 - **0.3.4** (2026-11-06): item 51's helper on a Mac where it had never been registered, which 0.3.3 took for missing (item 51, "Found after release"). The first release through a release branch and a pull request (#1), merged with a merge commit; the repository now allows only merge commits, since `make publish` needs the commit the tested zip was built from on `main`. The zip was tested before publishing, in `/Applications`, then published as built: tagged `v0.3.4` on 1c84bd8, immutable, SHA-256 `206d1640…`. Its `brew upgrade` from 0.3.3 was the first in which the app restarted itself (item 65; milestone 7's results).
 - **0.3.5** (2026-11-08): Fetch Models removes models a peer no longer serves, with models added by hand kept apart as `customModels` (item 88); a config reload no longer flashes "llama-swap isn't responding" (item 89); and small fixes from three security reviews of 0.3.4, by local models (items 81 to 87: Ornith 1.5 122B's single note declined, Laguna S 2.1's, and Qwen 3.8 Flash Next's second pass); tested with llama-swap v271. Built on `release/0.3.5` (#2, merged with a merge commit), notarized; `make test lint sec vuln` and CI clean; tagged `v0.3.5` on 0fd6f5b and published as an immutable release, the downloaded zip matching (SHA-256 `cf993146…`); the tap's cask updated by `make publish` (5425b62). Its upgrade was item 73's first real test, since Go stamps the commit into every binary and every release changes the helper's code hash: after a reboot, launchd ran the new helper, which applied the stored limit, with nothing to approve.
 - **0.3.6** (2026-11-10), with one change, as it fixed something the maintainer met at every login: the app waits at launch for llama-swap's files on a disk that mounts after login, such as a ZFS pool (item 91). Built on `release/0.3.6` (#3, merged with a merge commit), notarized; `make test lint sec vuln` and CI clean; tagged `v0.3.6` on c8af11f and published as an immutable release, the downloaded zip matching (SHA-256 `e45cbee1…`); the tap's cask updated by `make publish` (6aa82e1), which the maintainer ran, since Claude Code's auto mode blocks creating a public release.
+- **0.3.7** (2026-11-28): HTTPS with the user's own certificate and key, on the Security tab, with the listen address shown as an address and a port (item 35); no Metal figure for macOS's GPU memory default (item 92); tested with llama-swap v277, HTTPS included; Go 1.27.4, after CI's govulncheck caught GO-2026-6859. Built on `release/0.3.7` (#4, merged with a merge commit), notarized; `make test lint sec vuln` and CI clean; tagged `v0.3.7` on 962649d and published as an immutable release, the downloaded zip matching (SHA-256 `c7c0313f…`); the tap's cask updated by `make publish` (6a83839), run by the maintainer. The first merge was refused by Claude Code's auto mode, and done once the maintainer said to go ahead.
