@@ -71,4 +71,3 @@ func HelperRequest(service, requirement, op string, mb int64, timeout time.Durat
 	defer C.free(unsafe.Pointer(cerr))
 	return HelperReply{OK: ok == 1, Error: C.GoString(cerr), UID: int64(uid), Limit: int64(limit), Stored: int64(stored)}, nil
 }
-

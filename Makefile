@@ -114,6 +114,8 @@ vet:
 	go vet ./...
 
 lint: vet
+	@unformatted=$$(gofmt -l cmd internal packaging); \
+	if [ -n "$$unformatted" ]; then echo "gofmt: not formatted: $$unformatted" >&2; exit 1; fi
 	staticcheck ./...
 
 # sec runs gosec, which catches things vet and staticcheck don't. Run it at

@@ -40,11 +40,11 @@ const loginItems = "System Settings → General → Login Items & Extensions"
 
 // wiredState is the limit as it stands.
 type wiredState struct {
-	totalMB  int64 // the Mac's memory
-	limitMB  int64 // iogpu.wired_limit_mb now; 0 is macOS's default
-	storedMB int64 // what the helper sets at every start; 0 for none
-	helper    macos.LoginItemStatus // the helper's SMAppService status, corrected (helperState)
-	running   bool                  // the helper answers, as root
+	totalMB  int64                 // the Mac's memory
+	limitMB  int64                 // iogpu.wired_limit_mb now; 0 is macOS's default
+	storedMB int64                 // what the helper sets at every start; 0 for none
+	helper   macos.LoginItemStatus // the helper's SMAppService status, corrected (helperState)
+	running  bool                  // the helper answers, as root
 	// pendingMB is a limit confirmed in Settings, waiting for the helper to
 	// be allowed.
 	pendingMB int64
