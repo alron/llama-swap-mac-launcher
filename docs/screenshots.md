@@ -61,7 +61,7 @@ Once per session:
 
 | File | Set up | Shows |
 |---|---|---|
-| `menu.png` | llama-swap ready; load two local models and send each a request (the Playground, or `curl`), so each shows its last speed. Launch at Login ticked. | The status with its pid, two models with `last N tok/s`, Unload All Models, Stop, Restart, Pause All, the rest. |
+| `menu.png` | llama-swap ready, two local models loaded (a request to each, from the Playground or `curl`, also shows their last speed). Launch at Login ticked. | The status with its pid, two models, Unload All Models, Stop, Restart, Pause All, Check for Updates…, the rest. |
 | `menu-loading.png` | Ask for a large model (`llsl start -load <model>` in a terminal, or a request), and open the menu while it loads. | The arrow grey, the model `loading`. |
 | `menu-stopped.png` | Stop llama-swap from the menu. | L→S faded; Start enabled, Restart and Pause All greyed out. |
 | `menu-paused.png` | Pause All (or `llsl pause`). | L and S faded with the arrow in full colour; `paused`, its explanation, Resume All. Resume All afterwards. |
@@ -71,19 +71,21 @@ Once per session:
 
 | File | Set up | Shows |
 |---|---|---|
-| `about.png` | About Llama Swap Launcher, with llama-swap running. | The app's version and build date, llama-swap's version and build date, the licence and link. |
+| `about.png` | About Llama Swap Launcher, with llama-swap running (a release shows a plain `vNNN`; a source build its git description, which is fine too). | The app's version and build date, llama-swap's version and build date, the licence and link. |
 
 ### Settings
 
 Every Settings shot: the release app, any tab, edited as listed, then
-**Cancel**.
+**Cancel**. HTTPS throughout, as in 0.3.7's set: llama-swap on port 8443,
+peers and web pages at `https://` addresses under `home.example.com` and
+`example.com`.
 
 | File | Set up | Shows |
 |---|---|---|
-| `settings-general.png` | **Binary** `/opt/homebrew/bin/llama-swap`, **Config file** `~/llama-swap/config.yaml`; **Config folder** Managed by the app; **Reload the config** ticked; **Listen on** `0.0.0.0`, **Port** `8443` (as the HTTPS shot has it); **Environment** a few plain examples, such as `LLAMA_SERVER` `llama-server` and `MODELS_HOME` `~/models`; all four boxes at the bottom ticked. | The address and port as two fields. |
-| `settings-secrets.png` | **API keys** `LLSL_AUTH` and `LLSL_CLAUDE` (masked), **Require these keys** ticked, **The app uses** `LLSL_AUTH`; **Secret variables** `STUDIO_AUTH` and `BIG_STUDIO_AUTH` (masked). | Names that say what they're for: not `HF_TOKEN` as a peer's key, which an earlier shot had and taught the wrong thing. |
-| `settings-peers.png` | Two peers: `studio`, `http://studio.local:8080`, turned off, and `big-studio`, `http://big-studio.local:8080`, selected; **Key** `BIG_STUDIO_AUTH`; a long **Wait for a reply** (7200). Some models listed and ticked, and one added by hand with **Add** (such as `my-unlisted-model`), so the grey **custom** label shows. | The peers table, the key and timeouts, the models with the custom column. |
-| `settings-security.png` | **Web pages:** ticked, with example pages `http://localhost:3000` and `http://webserver.example.com` (never llama-swap's own address, which an earlier shot had), cookies ticked. **HTTPS:** ticked, **Certificate** `~/cert-example/example-bundle.crt`, **Private key** `~/cert-example/example.key`, **Address for links** `studio.home.example.com`. **Listen on** must be `0.0.0.0` (General) for HTTPS to be usable. | Both sections; HTTPS's status line with `*.home.example.com, home.example.com, from Example Authority`, its expiry, and `Open llama-swap UI: https://studio.home.example.com:8443/ui`, with no warning. |
+| `settings-general.png` | **Binary** `/opt/homebrew/bin/llama-swap`, **Config file** `~/llama-swap/config.yaml`; **Config folder** Managed by the app; **Reload the config** ticked; **Listen on** `0.0.0.0`, **Port** `8443` (as the HTTPS shot has it); **Environment** a few plain examples, such as `HF_HOME` and `LLAMA_SERVER` `llama-server`; all four boxes at the bottom ticked. | The address and port as two fields. |
+| `settings-secrets.png` | **API keys** `LLSL_AUTH` and `LLSL_CLAUDE` (masked), **Require these keys** ticked, **The app uses** `LLSL_AUTH`; **Secret variables** `STUDIO_AUTH`, `BIG_STUDIO_AUTH` and others such as `HF_TOKEN` and `BACKEND_API_KEY` (masked). | Names that say what they're for: not `HF_TOKEN` as a peer's key, which an earlier shot had and taught the wrong thing. |
+| `settings-peers.png` | Two peers: `studio`, `https://studio.home.example.com:8443`, turned off, and `big-studio`, `https://big-studio.home.example.com:8443`, selected; **Key** `BIG_STUDIO_AUTH`; a long **Wait for a reply** (7200). Some models listed and ticked, and one added by hand with **Add** (such as `my-unlisted-model`), so the grey **custom** label shows. | The peers table, the key and timeouts, the models with the custom column. |
+| `settings-security.png` | **Web pages:** ticked, with example pages `http://localhost:3000` and `https://webserver.example.com` (never llama-swap's own address, which an earlier shot had), cookies ticked. **HTTPS:** ticked, **Certificate** `~/cert-example/example-bundle.crt`, **Private key** `~/cert-example/example.key`, **Address for links** a stand-in such as `medium-studio.home.example.com`, never this Mac's own name. **Listen on** must be `0.0.0.0` (General) for HTTPS to be usable. | Both sections; HTTPS's status line with `*.home.example.com, home.example.com, from Example Authority`, its expiry, and `Open llama-swap UI: https://medium-studio.home.example.com:8443/ui`, with no warning. |
 | `settings-logs.png` | The defaults. | The logs' paths as `~/Library/Logs/…`. |
 | `settings-tweaks.png` | Every box as you use them; **Raise the GPU's memory limit** ticked with a value. Best on a Mac where the limit is set, so its line says `In effect: N GB, set again by the app's helper at every startup.` | The clipboard time, the pause boxes, notifications, updates and the GPU memory limit. |
 

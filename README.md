@@ -474,7 +474,7 @@ asks, since a reload would cut the request off and a restart lets it finish.
 Health-check changes take effect straight away. While the dialog is open, the
 menu offers only **Quit**.
 
-![Settings, General tab](docs/images/settings-general.png)
+![Settings, General tab: the llama-swap binary and config, the managed config folder, listening on 0.0.0.0 port 8443, the environment, and the health-check settings](docs/images/settings-general.png)
 
 They're stored in
 `~/Library/Application Support/com.my-wang.llama-swap-launcher/prefs.json`,
@@ -515,7 +515,7 @@ misspelling, is reported as an error rather than ignored.
 | `keepPausedOnAppRestart` | `false` | With `keepPausedOnRestart`, a pause also outlasts quitting and reopening the app: it's kept in a file named `paused` beside `prefs.json` until it's resumed. Not written while it's the default. |
 | `clipboardClearSeconds` | `90` | How long a key or secret variable copied in Settings stays on the clipboard: `10`, `30`, `60`, `90`, `120` or `300`, or `0` to leave it there (Never). Not written while it's the default. |
 
-![Settings, Tweaks tab: how long a copied secret stays on the clipboard, and keeping inference paused across restarts](docs/images/settings-tweaks.png)
+![Settings, Tweaks tab: notifications, checking for updates and restarting into one, how long a copied secret stays on the clipboard, keeping inference paused across restarts, and the GPU's memory limit raised to 84 GB](docs/images/settings-tweaks.png)
 
 **llama-swap doesn't inherit your shell's environment.** It gets `HOME`,
 `USER`, `LOGNAME`, `SHELL` and `TMPDIR`, a `PATH` made of llama-swap's own
@@ -564,7 +564,7 @@ with the same API (OpenRouter, say), whose models llama-swap offers as
 `name/model`. The **Peers** tab manages them for you, with **Config folder**
 set to **Managed by the app**:
 
-![Settings, Peers tab: a peer with its key, timeouts and models](docs/images/settings-peers.png)
+![Settings, Peers tab: two peers over HTTPS, one turned off; the selected one with its key, timeouts and models, one of them added by hand and marked custom](docs/images/settings-peers.png)
 
 1. Click **+**, and give the peer a name (letters, digits, dots, dashes and
    underscores) and its URL, such as `http://192.168.1.20:8080`.
@@ -618,7 +618,7 @@ By default llama-swap lets any web page use it, including pages open in
 your browser right now. The **Security** tab, with **Config folder** set to
 **Managed by the app**, limits that:
 
-![Settings, Security tab: the web pages allowed to use llama-swap](docs/images/settings-security.png)
+![Settings, Security tab: the web pages allowed to use llama-swap, and HTTPS with a certificate and key, the address for links, and what the app read from the certificate](docs/images/settings-security.png)
 
 - **Only let these web pages use llama-swap:** the pages allowed, one per
   line, as the browser shows them: `http://localhost:3000`, with no path and
