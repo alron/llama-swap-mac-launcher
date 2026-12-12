@@ -30,7 +30,7 @@ import (
 // API, so the app notes in its log when it runs a newer llama-swap: after
 // an upgrade breaks something, that note is the first clue. Bump it
 // whenever that test passes against a newer release.
-const TestedVersion = 277
+const TestedVersion = 282
 
 // MinimumVersion is the oldest llama-swap release the app is known to work
 // with: v252 added -validate, and older ones lack parts of the API too.
@@ -40,6 +40,16 @@ const MinimumVersion = 252
 // PauseVersion is the first llama-swap release that can pause and resume
 // inference (Monitor.Pause).
 const PauseVersion = 268
+
+// AuthFileVersion is the first llama-swap release with auth hooks and an
+// authFile, whose keys can each have their own access (TODO item 96), and
+// HashedKeysVersion the first whose authFile takes a key's SHA-256 in
+// place of the key ("sha256:", the maintainer's pull request #1449). An
+// older one ignores auth: and treats "sha256:…" as a key.
+const (
+	AuthFileVersion   = 281
+	HashedKeysVersion = 282
+)
 
 // FaultMarker is what a llama-server logs when a GPU error has left its
 // backend unusable. From then on every completion against that model fails
@@ -746,7 +756,7 @@ func (m *Monitor) refused(resp *http.Response) {
 func streamProblem(status int, sentKey bool) string {
 	switch {
 	case status == http.StatusUnauthorized && !sentKey:
-		return "llama-swap wants an API key (its config sets apiKeys). Add the key in Settings… → Secrets"
+		return "llama-swap wants an API key (its config sets apiKeys). Add the key in Settings… → API Keys"
 	case status == http.StatusUnauthorized:
 		return "llama-swap refused the app's API key. Check that the key the app uses is one its config lists"
 	case status == http.StatusNotFound:

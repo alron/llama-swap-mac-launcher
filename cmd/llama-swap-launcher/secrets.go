@@ -35,7 +35,7 @@ func secretEnv(p prefs.Prefs) (env map[string]string, appKey string, err error) 
 	for _, v := range secretVariables(p) {
 		value, err := macos.KeychainGet(bundleID, v)
 		if errors.Is(err, macos.ErrNotInKeychain) {
-			return nil, "", fmt.Errorf("the %s has no value in the keychain. Set one in Settings… → Secrets", describeSecret(v))
+			return nil, "", fmt.Errorf("the %s has no value in the keychain. Set one in Settings… → %s", describeSecret(v), secretTab(v))
 		}
 		if err != nil {
 			return nil, "", fmt.Errorf("reading the %s: %w", describeSecret(v), err)
@@ -83,6 +83,14 @@ func saveSecrets(old, secrets map[string]string) error {
 		}
 	}
 	return nil
+}
+
+// secretTab names the Settings tab where the secret v is set.
+func secretTab(v string) string {
+	if strings.HasPrefix(v, prefs.KeyPrefix) {
+		return "API Keys"
+	}
+	return "Secrets"
 }
 
 // describeSecret names a secret by its variable, for messages and the

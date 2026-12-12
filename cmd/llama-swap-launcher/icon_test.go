@@ -116,7 +116,7 @@ func TestWrap(t *testing.T) {
 	}
 	// The real messages fit.
 	for _, msg := range []string{
-		"llama-swap wants an API key (its config sets apiKeys). Add the key in Settings… → Secrets",
+		"llama-swap wants an API key (its config sets apiKeys). Add the key in Settings… → API Keys",
 		"llama-swap (pid 27889), run by another copy of Llama Swap Launcher (pid 27882), is already listening on 127.0.0.1:8080. Stop llama-swap in that copy of the app, or choose another listen address in Settings…",
 	} {
 		if got := wrap(msg, detailWidth, detailLines); strings.HasSuffix(got[len(got)-1], "…") && !strings.HasSuffix(msg, "…") {

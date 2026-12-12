@@ -20,30 +20,41 @@ import (
 const managedHeader = "# Written by Llama Swap Launcher, which replaces this file each time it starts llama-swap.\n" +
 	"# Change it in the app's Settings instead.\n"
 
-// managedFiles returns the managed folder's files, by name. Each is
+// managedFiles returns the managed folder's files, by name, with the API
+// keys given to llama-swap in mode, and authPath the authFile's. Each is
 // always there, and only the note when there's nothing in it to manage,
 // so turning a setting off takes effect.
-func managedFiles(p prefs.Prefs) map[string][]byte {
+func managedFiles(p prefs.Prefs, mode keyMode, authPath string) map[string][]byte {
 	return map[string][]byte{
-		"api-keys.yaml": apiKeysFile(p),
+		"api-keys.yaml": apiKeysFile(p, mode, authPath),
 		"peers.yaml":    peersFile(p),
 		"security.yaml": securityFile(p),
 	}
 }
 
-// apiKeysFile lists the API keys while the app manages them.
-func apiKeysFile(p prefs.Prefs) []byte {
+// apiKeysFile requires the API keys while the app manages them: as
+// llama-swap's apiKeys with keysEnv, and otherwise as its auth hooks, the
+// authFile at authPath (authfile.go) and then the app's own key.
+func apiKeysFile(p prefs.Prefs, mode keyMode, authPath string) []byte {
 	var b strings.Builder
 	b.WriteString(managedHeader)
-	if p.ManagesAPIKeys() && len(p.APIKeys) > 0 {
-		// The keys reach llama-swap as variables (see secretEnv), so the
-		// file holds only their names. Key names are capitals, digits and
-		// underscores, which need no escaping.
+	if !p.ManagesAPIKeys() || len(p.APIKeys) == 0 {
+		return []byte(b.String())
+	}
+	// The keys llama-swap's environment has (llamaSwapKeys) are named, not
+	// written, here. Key names are capitals, digits and underscores, which
+	// need no escaping.
+	if mode == keysEnv {
 		b.WriteString("apiKeys:\n")
 		for _, name := range p.APIKeys {
 			fmt.Fprintf(&b, "  - \"${env.%s%s}\"\n", prefs.KeyPrefix, name)
 		}
+		return []byte(b.String())
 	}
+	// A key the authFile doesn't list moves on to the next hook, so the
+	// app's own still works when the file can't be read.
+	fmt.Fprintf(&b, "auth:\n  - use: authFile\n    settings:\n      path: %s\n", quoted(authPath))
+	fmt.Fprintf(&b, "  - use: apiKeys\n    settings:\n      keys:\n        - \"${env.%s%s}\"\n", prefs.KeyPrefix, p.AppKey())
 	return []byte(b.String())
 }
 

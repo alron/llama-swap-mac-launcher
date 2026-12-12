@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -187,5 +188,95 @@ func TestUpdateConfigFiles(t *testing.T) {
 	waitFor(t, "Running", func() bool { return s.Status().State == Running })
 	if err := s.UpdateConfigFiles(spec("four", false, false)); !errors.Is(err, ErrNotWatching) || read() != "three" {
 		t.Errorf("not watching: got %v, file %q", err, read())
+	}
+}
+
+// The authFile (TODO item 96) is written before the config files that
+// point at it, and after them once they don't; only the app's own is
+// replaced.
+func TestWriteAuthFile(t *testing.T) {
+	root := t.TempDir()
+	dir, auth := filepath.Join(root, "llama-swap.d"), filepath.Join(root, "auth.yaml")
+	spec := Spec{
+		ConfigDir:   dir,
+		ConfigFiles: map[string][]byte{"api-keys.yaml": []byte(header + "auth: [file]\n")},
+		AuthFile:    AuthFile{Path: auth, Data: []byte(header + "keys: [k]\n"), InUse: true},
+	}
+	if err := writeConfigFiles(spec); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(auth); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("authFile: %v, %v", info, err)
+	}
+	keysAt := func(path string) time.Time { info, _ := os.Stat(path); return info.ModTime() }
+	if keysAt(auth).After(keysAt(filepath.Join(dir, "api-keys.yaml"))) {
+		t.Error("the authFile was written after the config that uses it")
+	}
+
+	// Not in use: emptied after the config stops pointing at it.
+	time.Sleep(10 * time.Millisecond)
+	spec.ConfigFiles["api-keys.yaml"] = []byte(header + "apiKeys: [k]\n")
+	spec.AuthFile = AuthFile{Path: auth, Data: []byte(header + "keys: []\n")}
+	if err := writeConfigFiles(spec); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(auth); string(b) != header+"keys: []\n" {
+		t.Errorf("not emptied: %q", b)
+	}
+	if keysAt(auth).Before(keysAt(filepath.Join(dir, "api-keys.yaml"))) {
+		t.Error("the authFile was emptied before the config stopped using it")
+	}
+
+	// Someone else's file of that name, it leaves alone.
+	os.WriteFile(auth, []byte("keys: [mine]\n"), 0o600)
+	if err := writeConfigFiles(spec); err == nil || !strings.Contains(err.Error(), "didn't write it") {
+		t.Errorf("got %v, want a refusal", err)
+	}
+}
+
+// Validate checks the authFile in use as a copy, which the copied config
+// files point at, and its messages name the real one.
+func TestValidateStagesAuthFile(t *testing.T) {
+	dir := t.TempDir()
+	auth := filepath.Join(t.TempDir(), "Application Support", "auth.yaml")
+	bin := filepath.Join(t.TempDir(), "llama-swap")
+	os.WriteFile(bin, []byte(`#!/bin/sh
+while [ $# -gt 0 ]; do [ "$1" = -config-dir ] && dir=$2; shift; done
+ls "$dir" >&2
+path=$(sed -n 's/^ *path: "\(.*\)"$/\1/p' "$dir/api-keys.yaml")
+cat "$path" >&2
+echo "building auth hooks: auth file $path: keys[0]: something's wrong" >&2
+exit 1
+`), 0o755)
+	spec := Spec{
+		Binary:      bin,
+		Args:        []string{"-config", "x.yaml", "-config-dir", dir},
+		ConfigDir:   dir,
+		ConfigFiles: map[string][]byte{"api-keys.yaml": []byte(header + "auth:\n  - use: authFile\n    settings:\n      path: \"" + auth + "\"\n")},
+		AuthFile:    AuthFile{Path: auth, Data: []byte(header + "keys: [staged]\n"), InUse: true},
+	}
+	err := Validate(spec)
+	if err == nil {
+		t.Fatal("the stand-in llama-swap failed, but Validate didn't")
+	}
+	msg := err.Error()
+	for _, want := range []string{"keys: [staged]", "auth file " + auth + ": keys[0]"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message lacks %q: %s", want, msg)
+		}
+	}
+	if _, err := os.Stat(auth); !os.IsNotExist(err) {
+		t.Error("the real authFile was written before the check passed")
+	}
+}
+
+func TestUpdateAuthFileNotRunning(t *testing.T) {
+	auth := filepath.Join(t.TempDir(), "auth.yaml")
+	s := New(Options{Log: io.Discard})
+	if err := s.UpdateAuthFile(Spec{AuthFile: AuthFile{Path: auth, Data: []byte(header), InUse: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(auth); !os.IsNotExist(err) {
+		t.Error("written with llama-swap not running; its next start writes it")
 	}
 }

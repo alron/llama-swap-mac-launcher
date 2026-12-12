@@ -61,6 +61,7 @@ func (a *app) editPreferences(tab string) (restart bool) {
 	form.DefaultLauncherLog, form.DefaultLlamaSwapLog = prefs.AbbreviateHome(launcherLog), prefs.AbbreviateHome(ownLog)
 	form.FoundBinary = prefs.AbbreviateHome(supervisor.FindBinary("llama-swap", supervisor.SearchDirs(home)))
 	form.ManagedConfigDir = a.paths.ManagedConfigDir()
+	form.LlamaSwapVersion = a.llamaSwapVersion(old, home)
 	form.File = a.paths.Prefs()
 	form.NotificationsBlocked = macos.NotificationSettings().Blocked()
 	form.HomebrewManaged, form.HomebrewHelp = a.updates.homebrew, homebrewHelp
@@ -89,6 +90,8 @@ func (a *app) editPreferences(tab string) (restart bool) {
 			form.Error = sentence(err.Error())
 			form.Tab = "general"
 			switch {
+			case errors.As(err, new(keyError)):
+				form.Tab = "keys"
 			case errors.As(err, new(secretError)):
 				form.Tab = "secrets"
 			case errors.As(err, new(logError)):
@@ -108,7 +111,7 @@ func (a *app) editPreferences(tab string) (restart bool) {
 		if opensWithoutKey(old, p) && !macos.Confirm("Open llama-swap to the network without an API key?",
 			"Listening on "+p.ListenAddr()+", llama-swap can be reached from other machines, and with no API key, "+
 				"anyone who can reach it, on this network or any other this Mac joins, can use it: run and unload "+
-				"models, and read its logs. To require a key, add one under Secrets, and list it in llama-swap's "+
+				"models, and read its logs. To require a key, add one under API Keys, and list it in llama-swap's "+
 				`config as apiKeys: ["${env.`+prefs.KeyPrefix+`NAME}"].`,
 			"Save Anyway", "Back") {
 			form = edited
@@ -117,7 +120,7 @@ func (a *app) editPreferences(tab string) (restart bool) {
 			continue
 		} else if opensWithUnlistedKeys(old, p) && !macos.Confirm("Open llama-swap to the network?",
 			"Listening on "+p.ListenAddr()+", llama-swap can be reached from other machines. The app has API keys, "+
-				"but isn't listing them for llama-swap (Require these keys in llama-swap, on the Secrets tab, is off), "+
+				"but isn't listing them for llama-swap (Require these keys in llama-swap, on the API Keys tab, is off), "+
 				"so they protect it only if its own config lists them. Otherwise anyone who can reach it can use it.",
 			"Save Anyway", "Back") {
 			form = edited
@@ -130,7 +133,7 @@ func (a *app) editPreferences(tab string) (restart bool) {
 			"Save Anyway", "Back") {
 			form = edited
 			form.Error = ""
-			form.Tab = "secrets"
+			form.Tab = "keys"
 			continue
 		}
 		// The secrets first: preferences naming one the keychain lacks
@@ -158,25 +161,51 @@ func (a *app) editPreferences(tab string) (restart bool) {
 		// The GPU's memory limit last, once the rest is saved: it asks the
 		// person to confirm a change, and declining keeps the rest.
 		a.applyWired(wiredWanted)
-		return a.applyPrefs(old, p, !maps.Equal(oldSecrets, secrets))
+		return a.applyPrefs(old, p, oldSecrets, secrets)
 	}
 }
 
-// applyPrefs puts changed settings into effect. If llama-swap is running
-// and something it runs with changed, either a watching llama-swap reloads
-// the app's files itself (reloadConfigFiles), or the app offers to restart
-// it and reports whether the user wants that. If only the health settings
-// changed, it restarts the health monitor.
-func (a *app) applyPrefs(old, p prefs.Prefs, secretsChanged bool) (restart bool) {
+// llamaSwapVersion is the version number of the llama-swap that p's API
+// keys are for, which decides what the API Keys tab offers (TODO item 96):
+// the running one's, or else the binary's; 0 if unknown.
+func (a *app) llamaSwapVersion(p prefs.Prefs, home string) int {
+	if st := a.sup.Status(); st.State == supervisor.Running || st.State == supervisor.Waiting {
+		return supervisor.VersionNumber(st.Version)
+	}
+	bin := p.BinaryPath()
+	if bin == "" {
+		bin = supervisor.FindBinary("llama-swap", supervisor.SearchDirs(home))
+	}
+	if bin == "" {
+		return 0
+	}
+	v, _ := supervisor.BinaryVersion(bin)
+	return supervisor.VersionNumber(v)
+}
+
+// applyPrefs puts changed settings into effect, with the secrets' values
+// before and after (by variable). If llama-swap is running and something
+// it runs with changed, either it takes the change itself (the authFile,
+// or with a watching llama-swap the app's config files), or the app offers
+// to restart it and reports whether the user wants that. If only the
+// health settings changed, it restarts the health monitor.
+func (a *app) applyPrefs(old, p prefs.Prefs, oldSecrets, secrets map[string]string) (restart bool) {
 	st := a.sup.Status()
 	if st.State != supervisor.Running && st.State != supervisor.Waiting {
 		return false // the next start uses the new settings
 	}
+	// The API keys as the running llama-swap takes them (TODO item 96):
+	// only those in its environment need a restart to change.
+	running := supervisor.VersionNumber(st.Version)
+	oldMode, mode := keyModeFor(old, running), keyModeFor(p, running)
 	detail := "It keeps running with the old ones until it restarts."
 	switch {
-	case restartNeeded(old, p) || secretsChanged:
-	case !managedFilesChanged(old, p):
+	case restartNeeded(old, p) || !maps.Equal(llamaSwapSecrets(old, oldSecrets, oldMode), llamaSwapSecrets(p, secrets, mode)):
+	case !managedFilesChanged(old, p, oldMode, mode, a.paths.AuthFile()):
 		detail = ""
+		if mode != keysEnv && authFileChanged(old, p, oldSecrets, secrets, oldMode, mode) {
+			a.updateAuthFile(st.Version)
+		}
 	case st.State == supervisor.Running && st.WatchConfig:
 		// llama-swap would reload the files itself, but a reload cuts off
 		// requests in progress, where a restart lets them finish (v266).
@@ -204,7 +233,7 @@ func (a *app) applyPrefs(old, p prefs.Prefs, secretsChanged bool) (restart bool)
 // running llama-swap that watches it, which reloads them. They're checked
 // first, as for a restart, so a bad one leaves llama-swap as it was.
 func (a *app) reloadConfigFiles() {
-	spec, err := a.prepare()
+	spec, err := a.prepareFor(a.sup.Status().Version)
 	if err == nil {
 		err = a.sup.UpdateConfigFiles(spec)
 	}
@@ -215,30 +244,54 @@ func (a *app) reloadConfigFiles() {
 	a.sup.Logf("updated the files in llama-swap's config folder; llama-swap reloads them itself")
 }
 
+// updateAuthFile writes the authFile for a running llama-swap of version,
+// which re-reads it itself: no restart, no reload (TODO item 96). The app
+// checks the file as it makes it, since llama-swap's -validate doesn't.
+func (a *app) updateAuthFile(version string) {
+	spec, err := a.spec(version)
+	if err == nil {
+		err = a.sup.UpdateAuthFile(spec)
+	}
+	if err != nil {
+		a.problem("Can't apply the new API keys", fmt.Errorf("%w. llama-swap keeps the keys it had", err))
+		return
+	}
+	a.sup.Logf("updated the API keys' file; llama-swap re-reads it itself")
+}
+
 // restartNeeded reports whether a setting changed that llama-swap only
-// reads when it starts: its binary, flags or environment, the last
-// including the API keys and secret variables (whose values the caller
-// compares). The key the app uses counts: the app keeps using the one it
-// started llama-swap with.
+// reads when it starts: its binary, flags or environment. The secrets in
+// its environment (llamaSwapSecrets) the caller compares, values included:
+// the API keys there, and the secret variables.
 func restartNeeded(old, p prefs.Prefs) bool {
 	// The paths compared expanded: Settings shows and saves one in the home
 	// folder starting "~/", which is no change from the whole path.
 	return old.BinaryPath() != p.BinaryPath() || old.ConfigPath() != p.ConfigPath() || old.ListenAddr() != p.ListenAddr() ||
 		!slices.Equal(old.Args, p.Args) || old.WatchConfig != p.WatchConfig ||
 		old.ConfigDirPath("") != p.ConfigDirPath("") || old.ConfigDirSetting() != p.ConfigDirSetting() ||
-		!maps.Equal(old.Env, p.Env) || !slices.Equal(old.APIKeys, p.APIKeys) || old.AppKey() != p.AppKey() ||
-		!slices.Equal(old.SecretEnv, p.SecretEnv) ||
+		!maps.Equal(old.Env, p.Env) ||
 		// HTTPS's files are read only at start (TODO item 35); the address
 		// for links isn't llama-swap's.
 		old.HTTPS.On != p.HTTPS.On || (p.HTTPS.On && (old.CertificatePath() != p.CertificatePath() || old.KeyPath() != p.KeyPath()))
 }
 
 // managedFilesChanged reports whether the files the app writes in its
-// managed config folder change: the keys it lists, the peers and the web
-// pages. Without the managed folder they aren't used, and nothing changes.
-func managedFilesChanged(old, p prefs.Prefs) bool {
+// managed config folder change, with the API keys given to llama-swap in
+// oldMode and mode, and authPath the authFile's: the keys, the peers and
+// the web pages. Without the managed folder they aren't used, and nothing
+// changes.
+func managedFilesChanged(old, p prefs.Prefs, oldMode, mode keyMode, authPath string) bool {
 	return p.ConfigDirSetting() == prefs.ConfigDirManaged &&
-		!maps.EqualFunc(managedFiles(old), managedFiles(p), bytes.Equal)
+		!maps.EqualFunc(managedFiles(old, oldMode, authPath), managedFiles(p, mode, authPath), bytes.Equal)
+}
+
+// authFileChanged reports whether the authFile changes, with the secrets'
+// values before and after (by variable). One that can't be made counts as
+// changed, so writing it reports why.
+func authFileChanged(old, p prefs.Prefs, oldSecrets, secrets map[string]string, oldMode, mode keyMode) bool {
+	before, err1 := authFileData(old, oldSecrets, oldMode)
+	after, err2 := authFileData(p, secrets, mode)
+	return err1 != nil || err2 != nil || !bytes.Equal(before, after)
 }
 
 // shownTimeout is a peer timeout as the dialog shows it: llama-swap's
@@ -267,9 +320,10 @@ func timeoutFrom(peer, name, s string, def int) (*int, error) {
 	return &n, nil
 }
 
-// secretError, logError and peerError are problems on the Secrets, Logs
-// and Peers tabs, so the dialog comes back there.
+// keyError, secretError, logError and peerError are problems on the API
+// Keys, Secrets, Logs and Peers tabs, so the dialog comes back there.
 type (
+	keyError    struct{ error }
 	secretError struct{ error }
 	logError    struct{ error }
 	peerError   struct{ error }
@@ -279,9 +333,13 @@ type (
 // formFrom shows p, with its secrets' values (by variable), as the
 // dialog's fields.
 func formFrom(p prefs.Prefs, secrets map[string]string) macos.PreferencesForm {
-	keys := []macos.SecretField{}
+	keys := []macos.APIKeyField{}
 	for _, name := range p.APIKeys {
-		keys = append(keys, macos.SecretField{Name: name, Value: secrets[prefs.KeyPrefix+name]})
+		k := macos.APIKeyField{Name: name, Value: secrets[prefs.KeyPrefix+name]}
+		if a, ok := p.APIKeyAccess[name]; ok {
+			k.Access = &macos.AccessField{Operator: a.Operator, Inference: a.Inference, Upstream: a.Upstream, Models: strings.Join(a.Models, "\n")}
+		}
+		keys = append(keys, k)
 	}
 	vars := []macos.SecretField{}
 	for _, name := range p.SecretEnv {
@@ -366,29 +424,51 @@ func prefsFrom(f macos.PreferencesForm) (prefs.Prefs, map[string]string, error) 
 	}
 	secrets := map[string]string{}
 	p.APIKeys = []string{}
+	owner := map[string]string{} // variable by key
+	var access map[string]prefs.KeyAccess
 	for i, k := range f.APIKeys {
 		name, value := strings.TrimSpace(k.Name), strings.TrimSpace(k.Value)
 		v := prefs.KeyPrefix + name
 		switch {
 		case name == "":
-			return p, nil, secretError{fmt.Errorf("API keys, row %d: give the key a name", i+1)}
+			return p, nil, keyError{fmt.Errorf("API keys, row %d: give the key a name", i+1)}
 		case !prefs.ValidKeyName(name):
-			return p, nil, secretError{fmt.Errorf("API keys: %s can only have capital letters, digits and underscores after %s", v, prefs.KeyPrefix)}
+			return p, nil, keyError{fmt.Errorf("API keys: %s can only have capital letters, digits and underscores after %s", v, prefs.KeyPrefix)}
 		case secrets[v] != "":
-			return p, nil, secretError{fmt.Errorf("API keys: %s is listed twice", v)}
+			return p, nil, keyError{fmt.Errorf("API keys: %s is listed twice", v)}
 		case value == "":
-			return p, nil, secretError{fmt.Errorf("API keys: %s has no key. Type or paste one, or use Generate", v)}
+			return p, nil, keyError{fmt.Errorf("API keys: %s has no key. Type or paste one, or use Generate", v)}
 		case strings.ContainsFunc(value, unicode.IsSpace):
-			return p, nil, secretError{fmt.Errorf("API keys: %s's key has spaces in it", v)}
+			return p, nil, keyError{fmt.Errorf("API keys: %s's key has spaces in it", v)}
 		case strings.Contains(value, "${"):
 			// llama-swap fills in ${…} in its config, values included.
-			return p, nil, secretError{fmt.Errorf("API keys: %s's key has ${ in it, which llama-swap would try to fill in", v)}
+			return p, nil, keyError{fmt.Errorf("API keys: %s's key has ${ in it, which llama-swap would try to fill in", v)}
+		case owner[value] != "":
+			// llama-swap's authFile takes each key once (TODO item 96).
+			return p, nil, keyError{fmt.Errorf("API keys: %s and %s are the same key; give each its own", owner[value], v)}
 		}
+		owner[value] = v
 		secrets[v] = value
 		p.APIKeys = append(p.APIKeys, name)
+		if a := k.Access; a != nil {
+			if access == nil {
+				access = map[string]prefs.KeyAccess{}
+			}
+			ka := prefs.KeyAccess{Operator: a.Operator, Inference: a.Inference, Upstream: a.Upstream}
+			for _, m := range lines(a.Models) {
+				ka.Models = append(ka.Models, strings.TrimSpace(m))
+			}
+			access[name] = ka
+		}
 	}
 	if _, ok := secrets[prefs.KeyPrefix+f.AppAPIKey]; ok && f.AppAPIKey != "" {
 		p.AppAPIKey = f.AppAPIKey
+	}
+	// The app's own key keeps everything, whatever its row said before it
+	// became the app's.
+	delete(access, p.AppKey())
+	if len(access) > 0 {
+		p.APIKeyAccess = access
 	}
 	p.SecretEnv = []string{}
 	for i, sv := range f.SecretEnv {
@@ -460,6 +540,9 @@ func prefsFrom(f macos.PreferencesForm) (prefs.Prefs, map[string]string, error) 
 	}
 	if err := p.Validate(); err != nil {
 		switch {
+		case strings.HasPrefix(err.Error(), "apiKeys:"), strings.HasPrefix(err.Error(), "apiKeyAccess:"),
+			strings.HasPrefix(err.Error(), "appApiKey:"):
+			return p, nil, keyError{err}
 		case strings.HasPrefix(err.Error(), "peers:"):
 			return p, nil, peerError{err}
 		case strings.HasPrefix(err.Error(), "cors:"):

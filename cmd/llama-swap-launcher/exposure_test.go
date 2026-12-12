@@ -102,7 +102,7 @@ func TestStopsRequiringKeys(t *testing.T) {
 
 func TestManagedFiles(t *testing.T) {
 	p := prefs.Prefs{APIKeys: []string{"ADMIN", "CLAUDE"}, ConfigDirMode: prefs.ConfigDirManaged, ManageAPIKeys: true}
-	got := string(managedFiles(p)["api-keys.yaml"])
+	got := string(managedFiles(p, keysEnv, "")["api-keys.yaml"])
 	want := managedHeader + "apiKeys:\n  - \"${env.LLSL_ADMIN}\"\n  - \"${env.LLSL_CLAUDE}\"\n"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
@@ -127,23 +127,23 @@ func TestManagedFiles(t *testing.T) {
       connect: 0
       responseHeader: 600
 `
-	if got := string(managedFiles(peers)["peers.yaml"]); got != wantPeers {
+	if got := string(managedFiles(peers, keysEnv, "")["peers.yaml"]); got != wantPeers {
 		t.Errorf("peers: got\n%s\nwant\n%s", got, wantPeers)
 	}
 	// A peer that's off is left out, as if commented out; with none on,
 	// the file is only the note.
 	off := peers
 	off.Peers = append([]prefs.Peer{{Name: "away", URL: "http://h", Models: []string{"y"}, Disabled: true}}, peers.Peers...)
-	if got := string(managedFiles(off)["peers.yaml"]); got != wantPeers {
+	if got := string(managedFiles(off, keysEnv, "")["peers.yaml"]); got != wantPeers {
 		t.Errorf("with a peer that's off: got\n%s\nwant\n%s", got, wantPeers)
 	}
 	off.Peers = off.Peers[:1]
-	if off.ManagesPeers() || string(managedFiles(off)["peers.yaml"]) != managedHeader {
-		t.Errorf("with every peer off: got %q, want only the note", managedFiles(off)["peers.yaml"])
+	if off.ManagesPeers() || string(managedFiles(off, keysEnv, "")["peers.yaml"]) != managedHeader {
+		t.Errorf("with every peer off: got %q, want only the note", managedFiles(off, keysEnv, "")["peers.yaml"])
 	}
 	unmanaged := peers
 	unmanaged.ConfigDirMode = prefs.ConfigDirOwn
-	if got := string(managedFiles(unmanaged)["peers.yaml"]); got != managedHeader {
+	if got := string(managedFiles(unmanaged, keysEnv, "")["peers.yaml"]); got != managedHeader {
 		t.Errorf("peers without the managed folder: got %q, want only the note", got)
 	}
 	// Not managed, or no keys: only the note, so the setting turns off.
@@ -151,7 +151,7 @@ func TestManagedFiles(t *testing.T) {
 		{APIKeys: []string{"ADMIN"}, ConfigDirMode: prefs.ConfigDirManaged},
 		{ConfigDirMode: prefs.ConfigDirManaged, ManageAPIKeys: true},
 	} {
-		if got := string(managedFiles(q)["api-keys.yaml"]); got != managedHeader {
+		if got := string(managedFiles(q, keysEnv, "")["api-keys.yaml"]); got != managedHeader {
 			t.Errorf("%+v: got %q, want only the note", q, got)
 		}
 	}
@@ -171,14 +171,14 @@ func TestSecurityFile(t *testing.T) {
     allowPrivateNetwork: true
     maxAge: 600
 `
-	if got := string(managedFiles(p)["security.yaml"]); got != want {
+	if got := string(managedFiles(p, keysEnv, "")["security.yaml"]); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 	for _, q := range []prefs.Prefs{
 		{ConfigDirMode: prefs.ConfigDirManaged, CORS: prefs.CORS{AllowedOrigins: []string{"http://localhost:3000"}}},
 		{ConfigDirMode: prefs.ConfigDirOwn, CORS: prefs.CORS{Restrict: true, AllowedOrigins: []string{"http://localhost:3000"}}},
 	} {
-		if got := string(managedFiles(q)["security.yaml"]); got != managedHeader {
+		if got := string(managedFiles(q, keysEnv, "")["security.yaml"]); got != managedHeader {
 			t.Errorf("%+v: got %q, want only the note", q.CORS, got)
 		}
 	}

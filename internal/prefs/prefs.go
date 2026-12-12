@@ -93,6 +93,11 @@ type Prefs struct {
 	// AppAPIKey names the key the app sends on its own requests to
 	// llama-swap. Empty means the first of APIKeys.
 	AppAPIKey string `json:"appApiKey"`
+	// APIKeyAccess limits API keys, by name as in APIKeys, to parts of
+	// llama-swap (TODO item 96); a key not listed has everything. Only
+	// written once set, so a file without it is one an older app, which
+	// refuses keys it doesn't know, still reads.
+	APIKeyAccess map[string]KeyAccess `json:"apiKeyAccess,omitempty"`
 	// SecretEnv names environment variables for llama-swap, like Env, whose
 	// values are secret (HF_TOKEN, say): they're in the login keychain,
 	// never here.
@@ -750,7 +755,7 @@ func (p Prefs) Validate() error {
 	if p.AppAPIKey != "" && !seen[p.AppAPIKey] {
 		return fmt.Errorf("appApiKey: %q isn't one of the API keys", p.AppAPIKey)
 	}
-	return nil
+	return p.checkAccess()
 }
 
 // reservedFlags are llama-swap flags that can't go in Args, and why. The

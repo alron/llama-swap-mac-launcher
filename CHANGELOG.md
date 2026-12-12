@@ -3,6 +3,30 @@
 What changed in each release. Versions before 0.2.1 were shared privately,
 not published; they're listed for people who had them.
 
+## 0.3.8 (2026-12-12)
+
+- **API keys with limited access** (Settings → API Keys, a new tab, with
+  llama-swap v281 or later): each key can be limited to the web UI and
+  management, the models through the API, the model servers directly, or
+  any of them, and to the models matching patterns such as `qwen*` (`**`
+  for all). A chat app's key can then use the models without reading logs
+  or unloading them. The key the app uses keeps everything.
+- **API key changes without a restart:** the app gives llama-swap its keys
+  in a file of their own, which llama-swap reads again by itself, so
+  adding, removing or changing a key, or what it may use, takes effect at
+  once, and models keep running. With llama-swap v282 or later the file
+  holds only each key's SHA-256, never the key. Only the app's own key is
+  in llama-swap's environment.
+- With the app giving llama-swap its keys, from v282 (or v281 with a key
+  limited), llama-swap's own config can't list `apiKeys` too: Start and
+  Restart say so, and to move those keys to the API Keys tab.
+- Built with Go 1.27.5, which fixes four vulnerabilities in Go's standard
+  library; none is serious for an app that only makes requests to
+  llama-swap and its peers.
+- Tested with llama-swap v282. Since v281, its web UI signs you in with a
+  form, which password managers can fill, in place of the browser's login
+  prompt. The README describes it under API keys.
+
 ## 0.3.7 (2026-11-28)
 
 - **HTTPS** (Settings → Security, off by default): llama-swap can serve
