@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -129,6 +130,11 @@ func (a *app) diagnosticFiles() ([]diagnostics.File, error) {
 			}
 		}
 	}
+	// The API keys' file (TODO item 96), every key or hash left out: the
+	// redactor knows the keys, but not their hashes.
+	if b, err := os.ReadFile(a.paths.AuthFile()); err == nil { // #nosec G304 -- the app's own file, beside its managed folder
+		add("llama-swap config/auth.yaml", authKeysLeftOut(b))
+	}
 	launcher, output := a.logs.paths()
 	logs := []string{launcher}
 	if output != "" && output != launcher {
@@ -245,6 +251,7 @@ func (a *app) diagnosticSummary(p prefs.Prefs, secrets map[string]string) string
 	case prefs.ConfigDirManaged:
 		line("Config folder", "%s, managed; API keys required: %v", dir, p.ManagesAPIKeys() && len(p.APIKeys) > 0)
 	}
+	line("API keys", "%s", describeKeysForDiagnostics(p, st)) // TODO item 96
 	line("Reload on change", "%v", p.WatchConfig)
 	if len(p.Args) > 0 {
 		line("Extra arguments", "%s", strings.Join(p.Args, " "))
@@ -265,6 +272,38 @@ func (a *app) diagnosticSummary(p prefs.Prefs, secrets map[string]string) string
 	line("In the keychain", "%d, by name only: %s", len(names), orUnknown(strings.Join(names, ", ")))
 	fmt.Fprintf(&b, "\nKeys, tokens and passwords are replaced with %s in every file here, the home folder with ~, and the user's name with <user>.\n", diagnostics.Redacted)
 	return b.String()
+}
+
+// authKeysLeftOut is an authFile with every key's value replaced.
+func authKeysLeftOut(b []byte) []byte {
+	return authKeyLine.ReplaceAll(b, []byte("${1}"+diagnostics.Redacted))
+}
+
+var authKeyLine = regexp.MustCompile(`(?m)^(\s*-?\s*key:\s*).*$`)
+
+// describeKeysForDiagnostics says how many API keys there are, how many
+// limited, and how the running llama-swap gets them.
+func describeKeysForDiagnostics(p prefs.Prefs, st supervisor.Status) string {
+	limited := 0
+	for _, name := range p.APIKeys {
+		if p.Limited(name) {
+			limited++
+		}
+	}
+	s := fmt.Sprintf("%d, %d limited", len(p.APIKeys), limited)
+	switch {
+	case !p.ManagesAPIKeys() || len(p.APIKeys) == 0:
+		return s + "; not required by the app"
+	case st.State != supervisor.Running && st.State != supervisor.Waiting:
+		return s
+	}
+	switch keyModeFor(p, supervisor.VersionNumber(st.Version)) {
+	case keysFile:
+		return s + "; in auth.yaml as they are, for llama-swap " + st.Version
+	case keysHashed:
+		return s + "; in auth.yaml as hashes, for llama-swap " + st.Version
+	}
+	return s + "; as apiKeys, for llama-swap " + st.Version
 }
 
 func describeOutput(mode, path string) string {

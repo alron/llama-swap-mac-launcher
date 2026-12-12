@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -36,7 +37,13 @@ func Validate(spec Spec) error {
 		}
 		defer os.RemoveAll(tmp)
 		spec.Args = withConfigDir(spec.Args, tmp)
-		shown = func(s string) string { return strings.ReplaceAll(s, tmp, spec.ConfigDir) }
+		auth := filepath.Join(tmp, stagedAuthFile)
+		shown = func(s string) string {
+			if spec.AuthFile.Path != "" {
+				s = strings.ReplaceAll(s, auth, spec.AuthFile.Path)
+			}
+			return strings.ReplaceAll(s, tmp, spec.ConfigDir)
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), validateTimeout)
 	defer cancel()

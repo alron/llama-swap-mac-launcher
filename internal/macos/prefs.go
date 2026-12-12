@@ -35,12 +35,16 @@ type PreferencesForm struct {
 	UnloadOnGPUFault          bool          `json:"unloadOnGpuFault"`
 	MarkUpdatedModels         bool          `json:"markUpdatedModels"`
 	AutoStart                 bool          `json:"autoStart"`
-	// The Secrets tab: the API keys and the name of the one the app uses,
-	// and the secret environment variables.
-	APIKeys       []SecretField `json:"apiKeys"`
-	AppAPIKey     string        `json:"appApiKey"`
-	ManageAPIKeys bool          `json:"manageApiKeys"`
-	SecretEnv     []SecretField `json:"secretEnv"`
+	// The API Keys tab (TODO item 96): the keys, each with its access, the
+	// name of the one the app uses, and the version number of the
+	// llama-swap they're for (0 if unknown), which decides what the tab
+	// offers.
+	APIKeys          []APIKeyField `json:"apiKeys"`
+	AppAPIKey        string        `json:"appApiKey"`
+	ManageAPIKeys    bool          `json:"manageApiKeys"`
+	LlamaSwapVersion int           `json:"llamaSwapVersion"`
+	// The Secrets tab: the secret environment variables.
+	SecretEnv []SecretField `json:"secretEnv"`
 	// The Peers tab, and the timeouts a new peer starts with: llama-swap's
 	// defaults.
 	Peers               []PeerField `json:"peers"`
@@ -123,6 +127,23 @@ type PreferencesForm struct {
 type SecretField struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
+}
+
+// APIKeyField is one row of the API Keys tab: the key's name (without the
+// prefix) and value, as SecretField, and its access, nil for everything.
+type APIKeyField struct {
+	Name   string       `json:"name"`
+	Value  string       `json:"value"`
+	Access *AccessField `json:"access,omitempty"`
+}
+
+// AccessField is a limited key's access, as the API Keys tab shows it:
+// llama-swap's grants as boxes, and the model patterns one per line.
+type AccessField struct {
+	Operator  bool   `json:"operator"`
+	Inference bool   `json:"inference"`
+	Upstream  bool   `json:"upstream"`
+	Models    string `json:"models"`
 }
 
 // PeerField is one peer on the Peers tab: its name, URL, the secret

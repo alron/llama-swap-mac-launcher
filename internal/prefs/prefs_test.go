@@ -473,3 +473,49 @@ func TestRestartOnUpdateWritten(t *testing.T) {
 		t.Errorf("the defaults were written:\n%s", b)
 	}
 }
+
+// A key's access (TODO item 96) is only written once set, and checked
+// against the keys.
+func TestAPIKeyAccess(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	p := Defaults()
+	p.APIKeys = []string{"APP", "CHAT"}
+	if err := p.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); strings.Contains(string(b), "apiKeyAccess") {
+		t.Errorf("none limited, but saved as:\n%s", b)
+	}
+	p.APIKeyAccess = map[string]KeyAccess{"CHAT": {Inference: true, Models: []string{"**"}}}
+	if err := p.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil || !got.Limited("CHAT") || got.Limited("APP") || !got.LimitsKeys() || !slices.Equal(got.APIKeyAccess["CHAT"].Models, []string{"**"}) {
+		t.Errorf("loaded %+v, %v", got.APIKeyAccess, err)
+	}
+
+	for _, tt := range []struct {
+		access map[string]KeyAccess
+		want   string
+	}{
+		{map[string]KeyAccess{"GONE": {Operator: true}}, "GONE isn't one of the API keys"},
+		{map[string]KeyAccess{"APP": {Operator: true}}, "LLSL_APP is the key the app uses"},
+		{map[string]KeyAccess{"CHAT": {}}, "LLSL_CHAT has nothing it may use"},
+		{map[string]KeyAccess{"CHAT": {Upstream: true}}, "LLSL_CHAT can't reach any model"},
+		{map[string]KeyAccess{"CHAT": {Inference: true, Models: []string{" qwen"}}}, `model pattern " qwen" can't be used`},
+		{map[string]KeyAccess{"CHAT": {Inference: true, Models: []string{"a", "a"}}}, `lists the model pattern "a" twice`},
+	} {
+		q := p
+		q.APIKeyAccess = tt.access
+		if err := q.Validate(); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%v: got %v, want %q", tt.access, err, tt.want)
+		}
+	}
+	// The UI alone needs no models; models without a use for them are kept.
+	q := p
+	q.APIKeyAccess = map[string]KeyAccess{"CHAT": {Operator: true, Models: []string{"kept"}}}
+	if err := q.Validate(); err != nil {
+		t.Error(err)
+	}
+}

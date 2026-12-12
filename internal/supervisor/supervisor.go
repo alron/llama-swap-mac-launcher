@@ -104,6 +104,9 @@ type Spec struct {
 	// llama-swap starts, and Validate checks them in a copy of the folder.
 	ConfigDir   string
 	ConfigFiles map[string][]byte
+	// AuthFile is the API keys' authFile, if the app has one (TODO item
+	// 96), written with ConfigFiles.
+	AuthFile AuthFile
 	// KeysRequired says the app listed its API keys there for llama-swap
 	// to require. Like APIKey, it's only handed on, in the status.
 	KeysRequired bool
@@ -114,6 +117,22 @@ type Spec struct {
 	// (DER), read when the spec was made; nil for plain HTTP. Like APIKey,
 	// it's only handed on, in the status.
 	Certificate []byte
+}
+
+// AuthFile is a file of API keys for llama-swap's authFile hook (v281 on;
+// TODO item 96). It's kept outside ConfigDir, since llama-swap reads every
+// YAML file there as config, and re-reads it by itself when it changes, so
+// a change needs no reload (UpdateAuthFile).
+type AuthFile struct {
+	// Path is where it goes; empty for none.
+	Path string
+	// Data is its content, which starts with a line saying who writes it,
+	// as ConfigFiles' do.
+	Data []byte
+	// InUse says ConfigFiles point llama-swap at it, so it's written before
+	// them, and a llama-swap reading them never finds it missing or out of
+	// date. Otherwise it's written after them, once nothing reads it.
+	InUse bool
 }
 
 type Options struct {
@@ -301,10 +320,34 @@ func (s *Supervisor) UpdateConfigFiles(spec Spec) error {
 		return err
 	}
 	s.spec.ConfigFiles = spec.ConfigFiles
+	s.spec.AuthFile = spec.AuthFile
 	s.spec.KeysRequired = spec.KeysRequired
 	st := s.status
 	st.KeysRequired = spec.KeysRequired
 	s.setStatus(st)
+	return nil
+}
+
+// UpdateAuthFile writes spec's AuthFile for a running llama-swap, which
+// re-reads it by itself (at its first request two seconds or more after
+// the last look), with no reload and whether or not it watches its config:
+// a key added, removed or changed, or given other access (TODO item 96).
+// Only the file changes, so spec's ConfigFiles must already point at it,
+// and its content must be one llama-swap takes: -validate doesn't read it,
+// and while it's refused, every key in it is. With llama-swap not running
+// there's nothing to do: its next start writes it.
+func (s *Supervisor) UpdateAuthFile(spec Spec) error {
+	s.ops.Lock()
+	defer s.ops.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.run == nil {
+		return nil
+	}
+	if err := writeAuthFile(spec.AuthFile); err != nil {
+		return err
+	}
+	s.spec.AuthFile = spec.AuthFile
 	return nil
 }
 

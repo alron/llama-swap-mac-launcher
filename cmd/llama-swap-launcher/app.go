@@ -368,16 +368,25 @@ func (a *app) restartLlamaSwap() {
 
 // prepare builds the spec and validates the config.
 func (a *app) prepare() (supervisor.Spec, error) {
-	spec, err := a.spec()
+	return a.prepareFor("")
+}
+
+// prepareFor is prepare for files a running llama-swap of version
+// (Status.Version) reads without a restart, when it's given: the binary on
+// disk may be newer, after "brew upgrade", and the API keys must be given
+// as the running one reads them (TODO item 96).
+func (a *app) prepareFor(running string) (supervisor.Spec, error) {
+	spec, err := a.spec(running)
 	if err != nil {
 		return spec, err
 	}
-	return spec, supervisor.Validate(spec)
+	return spec, explainInvalid(supervisor.Validate(spec))
 }
 
 // spec builds llama-swap's command line from the preferences. It rereads
-// the preferences file first, so hand edits apply.
-func (a *app) spec() (supervisor.Spec, error) {
+// the preferences file first, so hand edits apply. The API keys go to
+// llama-swap as the binary's version takes them, or running's if given.
+func (a *app) spec(running string) (supervisor.Spec, error) {
 	if err := a.reloadPrefs(); err != nil {
 		return supervisor.Spec{}, err
 	}
@@ -424,9 +433,18 @@ func (a *app) spec() (supervisor.Spec, error) {
 	if err != nil {
 		return supervisor.Spec{}, err
 	}
+	versionFor := v
+	if running != "" {
+		versionFor = running
+	}
+	mode := keyModeFor(p, supervisor.VersionNumber(versionFor))
+	auth, err := authFileData(p, secrets, mode)
+	if err != nil {
+		return supervisor.Spec{}, err
+	}
 	env := map[string]string{}
 	maps.Copy(env, p.Env)
-	maps.Copy(env, secrets) // can't clash: the preferences can't name a variable twice
+	maps.Copy(env, llamaSwapSecrets(p, secrets, mode)) // can't clash: the preferences can't name a variable twice
 
 	listen := p.ListenAddr()
 	args := []string{"-config", config, "-listen", listen}
@@ -453,7 +471,13 @@ func (a *app) spec() (supervisor.Spec, error) {
 			return supervisor.Spec{}, fmt.Errorf("the config folder %s isn't there. Choose it again in Settings…", dir)
 		}
 	case prefs.ConfigDirManaged:
-		files = managedFiles(p)
+		files = managedFiles(p, mode, a.paths.AuthFile())
+	}
+	// The authFile while it's used; once it isn't, one written before is
+	// emptied, so no keys are left on disk, and none is made.
+	authFile := supervisor.AuthFile{Path: a.paths.AuthFile(), Data: auth, InUse: mode != keysEnv}
+	if _, err := os.Stat(authFile.Path); !authFile.InUse && err != nil {
+		authFile = supervisor.AuthFile{}
 	}
 	if dir != "" {
 		args = append(args, "-config-dir", dir)
@@ -470,6 +494,7 @@ func (a *app) spec() (supervisor.Spec, error) {
 		APIKey:      appKey,
 		ConfigDir:   dir,
 		ConfigFiles: files,
+		AuthFile:    authFile,
 		// What the keys file just made lists, for the status.
 		KeysRequired: p.ConfigDirSetting() == prefs.ConfigDirManaged && p.ManagesAPIKeys() && len(p.APIKeys) > 0,
 		WatchConfig:  p.WatchConfig,

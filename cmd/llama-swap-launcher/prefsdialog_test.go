@@ -112,7 +112,7 @@ func TestKeepPausedFromForm(t *testing.T) {
 
 func TestPrefsFromKeys(t *testing.T) {
 	form := macos.PreferencesForm{
-		APIKeys:   []macos.SecretField{{Name: " ADMIN ", Value: " sk-a\n"}, {Name: "B", Value: "sk-b"}},
+		APIKeys:   []macos.APIKeyField{{Name: " ADMIN ", Value: " sk-a\n"}, {Name: "B", Value: "sk-b"}},
 		AppAPIKey: "GONE", // the chosen key was removed: the first is used
 	}
 	p, secrets, err := prefsFrom(form)
@@ -154,11 +154,16 @@ func TestPrefsFromErrors(t *testing.T) {
 		{"port not a number", macos.PreferencesForm{ListenPort: "http"}, "listen"},
 		{"port too big", macos.PreferencesForm{ListenHost: "0.0.0.0", ListenPort: "99999"}, "listen"},
 		{"env with the key prefix", envForm(macos.SecretField{Name: "LLSL_X", Value: "1"}), "kept for API keys"},
-		{"key without a name", keysForm(macos.SecretField{Value: "sk"}), "row 1"},
-		{"key name in lower case", keysForm(macos.SecretField{Name: "admin", Value: "sk"}), "LLSL_admin can only"},
-		{"key twice", keysForm(macos.SecretField{Name: "A", Value: "sk"}, macos.SecretField{Name: "A", Value: "sk2"}), "twice"},
-		{"key without a value", keysForm(macos.SecretField{Name: "A"}), "LLSL_A has no key"},
-		{"key with a space", keysForm(macos.SecretField{Name: "A", Value: "sk a"}), "spaces"},
+		{"key without a name", keysForm(macos.APIKeyField{Value: "sk"}), "row 1"},
+		{"key name in lower case", keysForm(macos.APIKeyField{Name: "admin", Value: "sk"}), "LLSL_admin can only"},
+		{"key twice", keysForm(macos.APIKeyField{Name: "A", Value: "sk"}, macos.APIKeyField{Name: "A", Value: "sk2"}), "twice"},
+		{"key without a value", keysForm(macos.APIKeyField{Name: "A"}), "LLSL_A has no key"},
+		{"key with a space", keysForm(macos.APIKeyField{Name: "A", Value: "sk a"}), "spaces"},
+		{"key the same as another", keysForm(macos.APIKeyField{Name: "A", Value: "sk"}, macos.APIKeyField{Name: "B", Value: "sk"}), "LLSL_A and LLSL_B are the same key"},
+		{"key limited to nothing", keysForm(macos.APIKeyField{Name: "APP", Value: "sk"}, macos.APIKeyField{Name: "B", Value: "sk-b", Access: &macos.AccessField{}}),
+			"LLSL_B has nothing it may use"},
+		{"key limited to no model", keysForm(macos.APIKeyField{Name: "APP", Value: "sk"}, macos.APIKeyField{Name: "B", Value: "sk-b", Access: &macos.AccessField{Inference: true, Models: " \n"}}),
+			"LLSL_B can't reach any model"},
 		{"secret without a name", varsForm(macos.SecretField{Value: "x"}), "row 1"},
 		{"secret with =", varsForm(macos.SecretField{Name: "A=B", Value: "x"}), "valid variable name"},
 		{"secret with the key prefix", varsForm(macos.SecretField{Name: "LLSL_X", Value: "x"}), "kept for API keys"},
@@ -176,7 +181,10 @@ func TestPrefsFromErrors(t *testing.T) {
 		}
 		// Problems with keys, secrets and logs bring the dialog back on
 		// their tab.
-		isSecret := strings.HasPrefix(tt.name, "key") || strings.HasPrefix(tt.name, "secret")
+		if isKey := strings.HasPrefix(tt.name, "key"); errors.As(err, new(keyError)) != isKey {
+			t.Errorf("%s: keyError is %v, want %v", tt.name, !isKey, isKey)
+		}
+		isSecret := strings.HasPrefix(tt.name, "secret")
 		if errors.As(err, new(secretError)) != isSecret {
 			t.Errorf("%s: secretError is %v, want %v", tt.name, !isSecret, isSecret)
 		}
@@ -186,7 +194,7 @@ func TestPrefsFromErrors(t *testing.T) {
 	}
 }
 
-func keysForm(keys ...macos.SecretField) macos.PreferencesForm {
+func keysForm(keys ...macos.APIKeyField) macos.PreferencesForm {
 	return macos.PreferencesForm{APIKeys: keys}
 }
 
@@ -210,16 +218,8 @@ func TestRestartNeeded(t *testing.T) {
 	if !restartNeeded(p, env) {
 		t.Error("an env change needs llama-swap restarted")
 	}
-	keys := p
-	keys.APIKeys = []string{"A", "B"}
-	if !restartNeeded(p, keys) {
-		t.Error("a new key needs llama-swap restarted")
-	}
-	appKey := keys
-	appKey.AppAPIKey = "B"
-	if !restartNeeded(keys, appKey) {
-		t.Error("changing the key the app uses needs llama-swap restarted")
-	}
+	// The API keys and secret variables in llama-swap's environment are
+	// compared by applyPrefs, through llamaSwapSecrets (authfile_test.go).
 	watch := p
 	watch.WatchConfig = true
 	if !restartNeeded(p, watch) {
@@ -246,23 +246,23 @@ func TestManagedFilesChanged(t *testing.T) {
 	pages := p
 	pages.CORS = prefs.CORS{Restrict: true, AllowedOrigins: []string{"http://localhost:3000"}}
 	for _, q := range []prefs.Prefs{withPeer, listed, pages} {
-		if !managedFilesChanged(p, q) {
+		if !managedFilesChanged(p, q, keysEnv, keysEnv, "") {
 			t.Errorf("%+v: the files change", q)
 		}
 	}
 	off := withPeer
 	off.Peers = []prefs.Peer{{Name: "studio", URL: "http://h", Models: []string{"a"}, Disabled: true}}
-	if !managedFilesChanged(withPeer, off) {
+	if !managedFilesChanged(withPeer, off, keysEnv, keysEnv, "") {
 		t.Error("turning a peer off changes peers.yaml")
 	}
 	offElsewhere := off
 	offElsewhere.Peers = []prefs.Peer{{Name: "studio", URL: "http://elsewhere", Models: []string{"a"}, Disabled: true}}
-	if managedFilesChanged(off, offElsewhere) {
+	if managedFilesChanged(off, offElsewhere, keysEnv, keysEnv, "") {
 		t.Error("a peer that's off isn't written, so changing it changes nothing")
 	}
 	unmanaged, unmanagedPeer := p, withPeer
 	unmanaged.ConfigDirMode, unmanagedPeer.ConfigDirMode = prefs.ConfigDirOff, prefs.ConfigDirOff
-	if managedFilesChanged(unmanaged, unmanagedPeer) {
+	if managedFilesChanged(unmanaged, unmanagedPeer, keysEnv, keysEnv, "") {
 		t.Error("without the managed folder, the files aren't used")
 	}
 }

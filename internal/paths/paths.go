@@ -60,6 +60,12 @@ func (p Paths) RestartedFile() string { return filepath.Join(p.SupportDir, "rest
 // (-config-dir), with the settings it writes for it.
 func (p Paths) ManagedConfigDir() string { return filepath.Join(p.SupportDir, "llama-swap.d") }
 
+// AuthFile is the API keys' authFile, with each key's access (TODO item
+// 96). It's beside the managed folder, not in it: llama-swap reads every
+// YAML file there as config, and reloads all of it, unloading every model,
+// when one changes; it re-reads this one by itself.
+func (p Paths) AuthFile() string { return filepath.Join(p.SupportDir, "auth.yaml") }
+
 // OldSocket is where versions up to 0.1.2 put the control socket. llsl only
 // checks it to recognise an older app still running after an upgrade.
 func (p Paths) OldSocket() string { return filepath.Join(p.SupportDir, "control.sock") }

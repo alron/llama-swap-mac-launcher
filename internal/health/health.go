@@ -41,6 +41,16 @@ const MinimumVersion = 252
 // inference (Monitor.Pause).
 const PauseVersion = 268
 
+// AuthFileVersion is the first llama-swap release with auth hooks and an
+// authFile, whose keys can each have their own access (TODO item 96), and
+// HashedKeysVersion the first whose authFile takes a key's SHA-256 in
+// place of the key ("sha256:", the maintainer's pull request #1449). An
+// older one ignores auth: and treats "sha256:…" as a key.
+const (
+	AuthFileVersion   = 281
+	HashedKeysVersion = 282
+)
+
 // FaultMarker is what a llama-server logs when a GPU error has left its
 // backend unusable. From then on every completion against that model fails
 // with HTTP 500 while /health still answers, until the model's process is
@@ -746,7 +756,7 @@ func (m *Monitor) refused(resp *http.Response) {
 func streamProblem(status int, sentKey bool) string {
 	switch {
 	case status == http.StatusUnauthorized && !sentKey:
-		return "llama-swap wants an API key (its config sets apiKeys). Add the key in Settings… → Secrets"
+		return "llama-swap wants an API key (its config sets apiKeys). Add the key in Settings… → API Keys"
 	case status == http.StatusUnauthorized:
 		return "llama-swap refused the app's API key. Check that the key the app uses is one its config lists"
 	case status == http.StatusNotFound:
