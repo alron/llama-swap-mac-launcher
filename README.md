@@ -449,7 +449,8 @@ config says.
 **Settings…** in the menu edits them, and saves them as preferences. The **General** tab has the
 llama-swap binary and config (each with a **Choose…** button), the config
 folder (see [Config folder](#config-folder)), the address llama-swap listens on and its port,
-environment variables (a table, with **+** and **−**), and the settings below; the **Secrets** tab has llama-swap's API keys and secret
+environment variables (a table, with **+** and **−**), and the settings below; the **API Keys** tab has llama-swap's API keys and
+what each may use (see [API keys](#api-keys)), the **Secrets** tab secret
 environment variables, the **Peers** tab the peers the app manages (see
 [Peers](#peers)), the **Security** tab which web pages may use llama-swap
 (see [Web pages](#web-pages)) and HTTPS (see [HTTPS](#https)), the **Logs** tab where the logs go (see
@@ -706,21 +707,62 @@ apiKeys:
   - "${env.LLSL_CLAUDE}"
 ```
 
-**Or let the app list them.** With **Config folder** set to **Managed by the
-app** on the General tab, tick **Require these keys in llama-swap** on the
-Secrets tab. The app then writes that list into its config folder each time
-it starts llama-swap, so your config needs no `apiKeys` at all. Keys your
-own config lists keep working alongside them.
+**Or let the app give them to llama-swap.** With **Config folder** set to
+**Managed by the app** on the General tab, tick **Require these keys in
+llama-swap** on the API Keys tab. The app then writes them into its config
+folder each time it starts llama-swap, so your config needs no `apiKeys` at
+all, and each key can be limited to parts of llama-swap (see below). From
+llama-swap v282 (or v281 with a key limited), your own config can't list
+`apiKeys` as well: llama-swap refuses a config that gives it keys both
+ways, and Start and Restart say so. Move those keys to the API Keys tab.
 
-![Settings, Secrets tab: API keys and secret environment variables](docs/images/settings-secrets.png)
+![Settings, API Keys tab: the keys, each with its access, Require these keys in llama-swap, the key the app uses, and what the selected key may use](docs/images/settings-keys.png)
 
-1. In **Settings… → Secrets**, under API keys, click **+** for each key. It gets a new
+1. In **Settings… → API Keys**, click **+** for each key. It gets a new
    random key; name it to match the config (`ADMIN` for `LLSL_ADMIN`), or
    paste a key you already use. **Generate** makes a new random key for the
    selected one.
 2. To give a key to a client, select it and click **Copy**, or **Show** to
    see it.
-3. Save, and let the app restart llama-swap.
+3. Save. The first time, let the app restart llama-swap.
+
+#### What a key may use
+
+From llama-swap v281, with **Require these keys** on, each key can be
+limited. Select it, and under **What … may use**, choose **Only what's
+ticked**:
+
+- **The web UI, its logs, and unloading and pausing models:** signing in to
+  llama-swap's UI, its activity and logs (llama-swap's `operator` grant).
+- **Models, through the API (/v1/…):** chat, completions, embeddings and
+  the rest, for the models below (`inference`).
+- **Model servers directly (/upstream/…):** each model's own server, such as
+  llama-server's own page (`upstream`).
+- **Models:** the models those two may reach, one pattern per line: `*`
+  matches within one part of a model's name, `**` across parts, so `**` is
+  every model, and a peer's models are `peer/model`. `/v1/models` lists only
+  those a key may use.
+
+A chat app needs only **Models, through the API** with `**`; its Playground
+in llama-swap's UI needs the web UI too. The key the app uses always has
+everything, since it reads llama-swap's events and logs, and unloads and
+pauses models. A key that isn't limited has everything, as before.
+
+**No restart.** The app gives llama-swap the keys in a file, `auth.yaml`,
+beside its config folder, which llama-swap reads again by itself within a
+few seconds of a change. So adding, removing or changing a key, or what it
+may use, takes effect without a restart, and models keep running. Only
+changing **The app uses** restarts llama-swap, since that key is in its
+environment.
+
+What's in that file depends on llama-swap's version:
+
+- **v282 and later:** each key's SHA-256, not the key, so the file is no use
+  to anyone who copies it.
+- **v281:** the keys themselves, since it can't read hashes, and only while
+  a key is limited; otherwise the keys reach llama-swap as before. The file
+  is readable only by you, and the API Keys tab says so.
+- **Older:** no file; keys can't be limited.
 
 **Copy** puts the key (or a secret variable's value) on the clipboard the
 way password managers do: only on this Mac, so Universal Clipboard doesn't
@@ -754,14 +796,14 @@ showing what.
   the managed keys while other machines can reach it.
 - `llsl` never needs a key: it asks the app, which sends one.
 - The keychain keeps each key encrypted on disk, and other programs can only
-  read it with your permission. While llama-swap runs, the keys are in its
-  environment, where your own programs could read them.
+  read it with your permission. While llama-swap runs, the keys it gets
+  through its environment are there, where your own programs could read
+  them: with v282 and the app giving it the keys, only the app's own.
 
 ### Secret environment variables
 
 A variable whose value shouldn't sit in a file, such as `HF_TOKEN`, goes in
-**Settings… → Secrets → Secret environment variables** instead of
-**Environment** on the General tab. llama-swap and the commands its config
+**Settings… → Secrets** instead of **Environment** on the General tab. llama-swap and the commands its config
 runs get it the same way, but its value is kept in your login keychain, and
 `prefs.json` holds only its name. **Show** reveals a value, and **Copy**
 copies it as it does a key; a variable can't be both plain and secret, and
@@ -948,7 +990,7 @@ Tweaks) does it for you, and again at every startup. Set it in whole GB.
 |---|---|
 | The launcher log | `~/Library/Logs/com.my-wang.llama-swap-launcher/launcher.log` by default; see [Logs](#logs). |
 | llama-swap's own log | `~/Library/Logs/com.my-wang.llama-swap-launcher/llama-swap.log` by default, when its output has a file of its own. |
-| Preferences, the managed config folder (`llama-swap.d`), control socket, pidfile, a kept pause (`paused`), the last update check | `~/Library/Application Support/com.my-wang.llama-swap-launcher/` |
+| Preferences, the managed config folder (`llama-swap.d`), the API keys' file (`auth.yaml`), control socket, pidfile, a kept pause (`paused`), the last update check | `~/Library/Application Support/com.my-wang.llama-swap-launcher/` |
 | macOS's own preferences file for the app (the file chooser's size and last folder) | `~/Library/Preferences/com.my-wang.llama-swap-launcher.plist` |
 | The GPU memory limit's helper | Its limit in `/Library/Application Support/com.my-wang.llama-swap-launcher.wired-limit/`, its log in `/Library/Logs/com.my-wang.llama-swap-launcher.wired-limit.log`; root's (see [GPU memory](#gpu-memory)). |
 | API keys and secret variables | Your login keychain, as "Llama Swap Launcher: llama-swap API key LLSL_…" and "Llama Swap Launcher: secret environment variable …" (Keychain Access can show and delete them). |
@@ -1057,8 +1099,10 @@ What the app trusts, and what it doesn't protect against:
   helper signed so. Each change asks for Touch ID, an Apple Watch or your
   password, so it takes a person at the Mac.
 - **The keychain protects keys at rest:** in files, backups and diagnostics
-  they're never in plain text. While llama-swap runs, they're in its
-  environment, where your own programs can read them.
+  they're never in plain text, with one exception: llama-swap v281's
+  `auth.yaml` while a key is limited (see [What a key may use](#what-a-key-may-use)).
+  From v282 that file holds only hashes. While llama-swap runs, the keys in
+  its environment can be read by your own programs.
 - **Encryption on the network is up to you.** llama-swap speaks plain HTTP
   unless you turn on [HTTPS](#https), so by default API keys and prompts
   cross the LAN unencrypted: on an untrusted network, use HTTPS, or keep
