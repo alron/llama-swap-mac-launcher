@@ -32,7 +32,7 @@ Items keep their numbers for good, since code comments and commit messages cite 
 Each change to `llsl` or the preferences also needs `README.md` updated.
 
 The open items (2026-12-11, after 0.3.7; item 53, browser login through a form, was done by llama-swap v281 itself):
-- **Next release:** 96 (API keys with limited access, through llama-swap v281's `authFile`, with a "hashed" checkbox planned for when llama-swap takes issue #1448).
+- **Next release:** 96 (API keys with limited access, through llama-swap v281's `authFile`, with a "hashed" checkbox for `sha256:` keys, from the maintainer's llama-swap pull request #1449, expected in v282).
 - **Blocked:** 93 (keys for model servers, `proxyApiKey`, which item 47 would use), on a llama-swap release that has it.
 - **0.4:** 47 (models, with the app's presets in place of macros, and routing, managed by the app).
 - **Not decided:** 94 (llama-swap v276's peer catalogs, which overlap the Peers tab's Fetch Models).
