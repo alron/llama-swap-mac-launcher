@@ -48,9 +48,9 @@ type Prefs struct {
 	ConfigDirMode string `json:"configDirMode"`
 	// ConfigDir is the folder for ConfigDirOwn. The app never writes there.
 	ConfigDir string `json:"configDir"`
-	// ManageAPIKeys makes llama-swap require the API keys, by listing them
-	// in its apiKeys through a file in the managed config folder. It applies
-	// only with ConfigDirManaged.
+	// ManageAPIKeys makes llama-swap require the API keys, through a file in
+	// the managed config folder: as its apiKeys, or from v281 as auth hooks
+	// with an authFile (TODO item 96). It applies only with ConfigDirManaged.
 	ManageAPIKeys bool `json:"manageApiKeys"`
 	// Peers are the peers the app manages for llama-swap: other llama-swaps,
 	// or servers with the same API, whose models it serves too. They're
@@ -487,8 +487,8 @@ func (p Prefs) ConfigDirPath(managed string) string {
 	return ""
 }
 
-// ManagesAPIKeys reports whether the app writes the API keys into
-// llama-swap's apiKeys: ManageAPIKeys, with the managed folder.
+// ManagesAPIKeys reports whether the app gives llama-swap the API keys to
+// require (apiKeys, or auth hooks): ManageAPIKeys, with the managed folder.
 func (p Prefs) ManagesAPIKeys() bool {
 	return p.ManageAPIKeys && p.ConfigDirSetting() == ConfigDirManaged
 }

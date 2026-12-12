@@ -121,7 +121,7 @@ Everything the app leaves, and how to remove it:
 
 | What | Where | Removed by |
 |---|---|---|
-| Settings, the managed config folder, the last update check | `~/Library/Application Support/com.my-wang.llama-swap-launcher/` | `--zap`, or delete the folder |
+| Settings, the managed config folder, the API keys' file (`auth.yaml`: their hashes, or with llama-swap v281 and a key limited, the keys themselves), the last update check | `~/Library/Application Support/com.my-wang.llama-swap-launcher/` | `--zap`, or delete the folder |
 | Logs | `~/Library/Logs/com.my-wang.llama-swap-launcher/`, or wherever you put them (see [Logs](#logs)) | `--zap` (the default folder only), or delete them |
 | macOS's own preferences file for the app (the file chooser's size and last folder) | `~/Library/Preferences/com.my-wang.llama-swap-launcher.plist` | `--zap`, or delete it |
 | The GPU memory limit's helper: the limit it keeps, and its log | `/Library/Application Support/com.my-wang.llama-swap-launcher.wired-limit/`, `/Library/Logs/com.my-wang.llama-swap-launcher.wired-limit.log` | `--zap`, or `sudo rm -r` both |
@@ -321,12 +321,12 @@ can't be reached at all by a newer `llsl`; it says that too, and exits 3.
   "ok": true,
   "status": {
     "appPid": 31539,
-    "appVersion": "0.3.7",
+    "appVersion": "0.3.8",
     "bundleID": "com.my-wang.llama-swap-launcher",
     "state": "ready",
     "pid": 31590,
     "listen": "127.0.0.1:8080",
-    "version": "v277 (1112737)",
+    "version": "v282 (d7950a9)",
     "binary": "/opt/homebrew/bin/llama-swap",
     "config": "/path/to/llama-swap.yaml",
     "configDir": "/Users/you/Library/Application Support/com.my-wang.llama-swap-launcher/llama-swap.d",
@@ -364,8 +364,7 @@ can't be reached at all by a newer `llsl`; it says that too, and exits 3.
   listens beyond this Mac with none. It doesn't change the exit code.
 - `configDir` is the config folder llama-swap reads, if any.
   `managedConfig` means it's the app's own, and `apiKeysRequired` that the
-  app lists its API keys there for llama-swap to require (see
-  [Config folder](#config-folder)).
+  app gives llama-swap its API keys to require (see [API keys](#api-keys)).
 - `logFile` is where llama-swap's output goes (`""` when it isn't saved), and
   `launcherLog` the app's own log; they're the same file by default.
 - A failure's reply has `output`: llama-swap's last lines (up to 20).
@@ -468,10 +467,12 @@ them first: if something's wrong, an alert says what, and the dialog comes back
 with your entries and the problem shown until it's fixed. If llama-swap is
 running when you save a change it runs with, the app offers to restart it.
 With **Reload the config when it changes** on, changes to what the app writes
-in its config folder (**Require these keys**, the peers, and which web pages
-may use llama-swap) need no restart: Save writes the files and llama-swap
-reloads them itself. While llama-swap is serving a request, the app still
-asks, since a reload would cut the request off and a restart lets it finish.
+in its config folder (the peers, which web pages may use llama-swap, and,
+before llama-swap v281, **Require these keys**) need no restart: Save writes
+the files and llama-swap reloads them itself. While llama-swap is serving a
+request, the app still asks, since a reload would cut the request off and a
+restart lets it finish. From llama-swap v282, changes to the API keys need
+neither a restart nor a reload; see [API keys](#api-keys).
 Health-check changes take effect straight away. While the dialog is open, the
 menu offers only **Quit**.
 
@@ -492,7 +493,7 @@ misspelling, is reported as an error rather than ignored.
 | `configDirMode` | `"off"` | Whether llama-swap also reads a folder of config files (`-config-dir`): `"off"`, `"own"` (`configDir`) or `"managed"` (the app's own folder). See [Config folder](#config-folder). |
 | `configDir` | `""` | Your own config folder, with `"own"`. The app never writes there. |
 | `https` | not set | llama-swap serving HTTPS (see [HTTPS](#https)): `on`, `certificate` and `key` (PEM files), and optionally `linkHost`, the name for links. With `on`, `listen` must be beyond this Mac (not `127.0.0.1`, `::1` or `localhost`), or the file doesn't load. Only written once something's set. |
-| `manageApiKeys` | `false` | With the managed folder, list the API keys in llama-swap's `apiKeys` for it, so it requires them. See [API keys](#api-keys). |
+| `manageApiKeys` | `false` | With the managed folder, give llama-swap the API keys, so it requires them: as its `apiKeys`, or from llama-swap v282 (v281 with a key limited) as `auth:` hooks with the keys in `auth.yaml`. See [API keys](#api-keys). |
 | `peers` | `[]` | The peers the app manages, each with `name`, `url`, `keyVariable` (a secret variable, or `""`), `models` (from those it lists), `customModels` (added with **Add**; only written when there are some), optionally `timeouts` (`responseHeader`, `connect`, `keepalive`, in seconds, as llama-swap names them), and `"disabled": true` for one that's turned off. Used with the managed folder; see [Peers](#peers). |
 | `cors` | off | Which web pages may use llama-swap: `restrict`, `allowedOrigins`, `allowCredentials`, `allowPrivateNetwork` and `maxAge`, as llama-swap's `security.cors` names them. Used with the managed folder; see [Web pages](#web-pages). |
 | `args` | `[]` | Extra llama-swap arguments, for flags newer than the app. Settings shows them, greyed out, on the General tab when there are any, but they're changed here. Not `-config`, `-listen`, `-config-dir`, `-watch-config` or the TLS flags, which are settings (`https` for the TLS flags), nor `-validate`, `-version` or `-listen-tailcat` (a second listener, which the app can't watch); a file with one doesn't load. A `-watch-config` here from an earlier version becomes `watchConfig` when the file is read. |
@@ -507,6 +508,7 @@ misspelling, is reported as an error rather than ignored.
 | `llamaSwapLogFile` | `""` | llama-swap's own log, with `"file"`. Empty: `llama-swap.log` in the app's log folder. |
 | `apiKeys` | `[]` | The names of llama-swap's API keys, without `LLSL_`. The keys themselves are in the keychain; see below. |
 | `appApiKey` | `""` | Which of them the app uses for its own requests. Empty: the first. |
+| `apiKeyAccess` | not set | Limits on API keys, by name as in `apiKeys`: each with `operator`, `inference` and `upstream` (`true` or `false`) and `models`, a list of patterns, which `inference` and `upstream` need. A key not listed has everything; the app's own key can't be listed. Only written once set. See [What a key may use](#what-a-key-may-use). |
 | `secretEnv` | `[]` | The names of secret environment variables. Their values are in the keychain; see below. |
 | `keepPausedOnRestart` | `true` | After **Pause All** or `llsl pause`, pause llama-swap again whenever the app restarts it, until it's resumed. Not written while it's the default. |
 | `restartOnUpdate` | `true` | Restart into a newer version Homebrew installs over the running app, once llama-swap is idle; see [Updates](#updates). Not written while it's the default. |
@@ -546,7 +548,9 @@ How llama-swap combines them: the config file first, then the folder's
 `.yaml` and `.yml` files (not those in subfolders), in name order.
 
 - **Lists add up.** An `apiKeys` list in the config and another in the
-  folder: either file's keys work.
+  folder: either file's keys work. (From llama-swap v282, the app gives the
+  keys as `auth:` hooks, which can't be combined with `apiKeys`; see
+  [API keys](#api-keys).)
 - **Sections merge**, key by key.
 - **A single value set differently in two files is an error.** So is the
   same model, group, peer or profile ID in two files. llama-swap names the
@@ -709,12 +713,21 @@ apiKeys:
 
 **Or let the app give them to llama-swap.** With **Config folder** set to
 **Managed by the app** on the General tab, tick **Require these keys in
-llama-swap** on the API Keys tab. The app then writes them into its config
-folder each time it starts llama-swap, so your config needs no `apiKeys` at
-all, and each key can be limited to parts of llama-swap (see below). From
-llama-swap v282 (or v281 with a key limited), your own config can't list
-`apiKeys` as well: llama-swap refuses a config that gives it keys both
-ways, and Start and Restart say so. Move those keys to the API Keys tab.
+llama-swap** on the API Keys tab. The app then writes them into
+`api-keys.yaml` in its config folder each time it starts llama-swap, so
+your config needs no `apiKeys` at all, and each key can be limited to parts
+of llama-swap (see below). From llama-swap v282 (or v281 with a key
+limited), that file gives llama-swap `auth:` hooks, so your own config can't
+list `apiKeys` as well; with v281 and no key limited, it gives `apiKeys`, so
+your config can't have `auth:` hooks. llama-swap refuses a config that gives
+it keys both ways, and Start and Restart say so: move those keys to the API
+Keys tab. `auth:` hooks of your own do add to the app's `auth:` hooks, yours
+first.
+
+An authFile of your own (one your `auth:` hooks read) isn't checked before a
+restart: llama-swap's `-validate` doesn't read authFiles yet, through v282.
+A broken one lets the restart go ahead, and llama-swap then fails to start,
+and says why in its log. The app checks the file it writes itself.
 
 ![Settings, API Keys tab: the keys, each with its access, Require these keys in llama-swap, the key the app uses, and what the selected key may use](docs/images/settings-keys.png)
 
@@ -748,12 +761,15 @@ in llama-swap's UI needs the web UI too. The key the app uses always has
 everything, since it reads llama-swap's events and logs, and unloads and
 pauses models. A key that isn't limited has everything, as before.
 
-**No restart.** The app gives llama-swap the keys in a file, `auth.yaml`,
-beside its config folder, which llama-swap reads again by itself within a
-few seconds of a change. So adding, removing or changing a key, or what it
-may use, takes effect without a restart, and models keep running. Only
-changing **The app uses** restarts llama-swap, since that key is in its
-environment.
+**No restart.** From llama-swap v282 (v281 while a key is limited), the
+app gives llama-swap the keys in a file, `auth.yaml`, beside its config
+folder, which llama-swap reads again by itself within a few seconds of a
+change. So adding, removing or changing a key, or what it may use, takes
+effect without a restart, and models keep running. The app's own key is
+the exception: it's in llama-swap's environment, so changing it (which key
+**The app uses**, or its value) restarts llama-swap, and so does turning
+**Require these keys** on or off while there are other keys. Otherwise, as
+before, any change to the keys does.
 
 What's in that file depends on llama-swap's version:
 
@@ -783,7 +799,8 @@ showing what.
   `environment variable 'LLSL_…' is not set` and leave the running
   llama-swap as it was.
 - With keys set, **Open llama-swap UI** opens llama-swap's sign-in page:
-  enter one of the keys, which a password manager can fill. The browser
+  enter one of the keys, which a password manager can fill. A limited key
+  needs the web UI box ticked to sign in. The browser
   stays signed in until the key is removed or llama-swap restarts; a config
   reload keeps it signed in. A llama-swap older than v281 has your browser
   ask instead: any user name, and one of the keys as the password.
@@ -832,8 +849,8 @@ The app's own checks are left out of llama-swap's output: its `/health`
 checks, `llsl status`'s peer checks, and the once-a-minute look at
 `/running` for **Mark models whose server program was updated**. In
 llama-swap's own log and web UI, every request the app makes names it and
-its version as the User-Agent (`llama-swap-launcher/0.3.7`), and the checks
-as `llama-swap-launcher-healthcheck/0.3.7`. Each log is rotated at 10 MB,
+its version as the User-Agent (`llama-swap-launcher/0.3.8`), and the checks
+as `llama-swap-launcher-healthcheck/0.3.8`. Each log is rotated at 10 MB,
 keeping 5 old files.
 Changes apply when you save, or, for hand edits of `prefs.json`, at
 llama-swap's next start. A log in Desktop, Documents, Downloads, iCloud Drive
@@ -1056,11 +1073,14 @@ Tweaks) does it for you, and again at every startup. Set it in whole GB.
 is suggested), with what's needed to look into a problem:
 
 - a summary: the app's and llama-swap's versions, macOS, the Mac's model,
-  chip and memory, the state, how the app is set up, and the GPU's memory
-  limit, with whether its helper answers;
+  chip and memory, the state, how the app is set up (how many API keys, how
+  many limited, and how llama-swap gets them), and the GPU's memory limit,
+  with whether its helper answers;
 - the status, as `llsl status -json` gives it;
-- the preferences, llama-swap's config and its config folder's files, and the logs (each current file and
-  the one before it, and the GPU memory helper's last 200 lines);
+- the preferences, llama-swap's config and its config folder's files, the
+  API keys' `auth.yaml` with every key and hash left out, and the logs (each
+  current file and the one before it, and the GPU memory helper's last 200
+  lines);
 - llama-swap's last 100 lines of output, from the app's memory.
 
 Secrets are redacted first, in every file: the values of your API keys and
@@ -1123,13 +1143,13 @@ What the app trusts, and what it doesn't protect against:
 
 ## Building from source
 
-Needs Go 1.27.4 or later and Apple's Command Line Tools. Signing needs a
+Needs Go 1.27.5 or later and Apple's Command Line Tools. Signing needs a
 Developer ID Application certificate; notarizing needs a `notarytool`
 keychain profile.
 
 ```sh
 make test      # unit tests
-make lint      # go vet and staticcheck
+make lint      # go vet, gofmt and staticcheck
 make sec       # gosec
 make vuln      # govulncheck
 make dev       # build/Llama Swap Launcher Dev.app: separate bundle ID, signed, not notarized
@@ -1138,7 +1158,8 @@ make release   # build/release/Llama-Swap-Launcher-<version>.zip: signed, notari
 ```
 
 GitHub Actions runs the tests, the checkers and an ad-hoc build for every
-push and pull request, on macOS 15
+push to `main` and every pull request, except changes to Markdown alone, on
+macOS 15
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), which also names
 the checkers' versions). It holds no secrets: releases are signed,
 notarized and published on the maintainer's Mac (`make release`, then `make

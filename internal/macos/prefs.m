@@ -578,7 +578,7 @@ static NSString *string(NSDictionary *d, NSString *key); // below, with the othe
 }
 // dirModeChanged sets up the field for the folder chosen in the menu: the
 // user's own, editable; the app's, greyed out; or none. Require these keys,
-// on the Secrets tab, works only with the app's folder.
+// on the API Keys tab, works only with the app's folder.
 - (void)dirModeChanged:(id)sender {
 	NSString *mode = self.dirMode.selectedItem.representedObject;
 	if ([self.lastMode isEqual:@"own"]) {
