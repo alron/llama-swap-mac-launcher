@@ -3,6 +3,12 @@
 What changed in each release. Versions before 0.2.1 were shared privately,
 not published; they're listed for people who had them.
 
+## Unreleased
+
+- Tested with llama-swap v281, whose web UI signs you in with a form, which
+  password managers can fill, in place of the browser's login prompt. The
+  README describes it under API keys.
+
 ## 0.3.7 (2026-11-28)
 
 - **HTTPS** (Settings → Security, off by default): llama-swap can serve
