@@ -32,7 +32,7 @@ Items keep their numbers for good, since code comments and commit messages cite 
 Each change to `llsl` or the preferences also needs `README.md` updated.
 
 The open items (2026-12-12, after 0.3.8; item 53, browser login through a form, was done by llama-swap v281 itself):
-- **Next release:** nothing planned yet. `settings-keys.png`, new with item 96, is still to be taken (the README already shows it).
+- **Next release:** nothing planned yet. Screenshots to retake for 0.3.8's changes (the maintainer, 2026-12-12): `settings-keys.png` (new with item 96; the README already shows it), `settings-secrets.png` (now only the secret variables) and `about.png` (the versions).
 - **Blocked:** 93 (keys for model servers, `proxyApiKey`, which item 47 would use), on a llama-swap release that has it.
 - **0.4:** 47 (models, with the app's presets in place of macros, and routing, managed by the app).
 - **Not decided:** 94 (llama-swap v276's peer catalogs, which overlap the Peers tab's Fetch Models).

@@ -809,6 +809,8 @@ runs get it the same way, but its value is kept in your login keychain, and
 copies it as it does a key; a variable can't be both plain and secret, and
 names starting with `LLSL_` are kept for API keys.
 
+![Settings, Secrets tab: the secret environment variables, their values hidden](docs/images/settings-secrets.png)
+
 ### Logs
 
 The **launcher log** has the app's own notes (lines marked `[launcher]`:
