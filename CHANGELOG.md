@@ -20,6 +20,9 @@ not published; they're listed for people who had them.
 - With the app giving llama-swap its keys, from v282 (or v281 with a key
   limited), llama-swap's own config can't list `apiKeys` too: Start and
   Restart say so, and to move those keys to the API Keys tab.
+- Built with Go 1.27.5, which fixes four vulnerabilities in Go's standard
+  library; none is serious for an app that only makes requests to
+  llama-swap and its peers.
 - Tested with llama-swap v282. Since v281, its web UI signs you in with a
   form, which password managers can fill, in place of the browser's login
   prompt. The README describes it under API keys.
