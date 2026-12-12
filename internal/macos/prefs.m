@@ -163,6 +163,12 @@ static NSEvent *returnEdits(NSEvent *e) {
 @property(copy) NSString *placeholder;
 @property(copy) void (^namesChanged)(void); // after a name changes, or a row comes or goes
 @property(copy) NSTimeInterval (^clearAfter)(void); // how long a copied value stays (the Tweaks tab)
+// The API keys' Access column (TODO item 96): each row may have an
+// "access", what the key may use, which the controller edits below the
+// table for the selected row; accessText is the column's text for a row.
+@property BOOL hasAccess;
+@property(copy) NSString * (^accessText)(NSDictionary *row);
+@property(copy) void (^selectionChanged)(void); // after another row is selected, or none
 @property(strong) NSTableView *table;
 // The buttons that act on the selected row, greyed out without one.
 @property(strong) NSButton *remover;
@@ -171,6 +177,7 @@ static NSEvent *returnEdits(NSEvent *e) {
 @property(strong) NSButton *copier; // Copy; not "copyButton", which ARC would take for a copy method
 @property NSInteger revealed;       // the row whose value is shown, or -1
 - (void)updateButtons;
+- (void)refreshAccess;
 @end
 
 @implementation LSLSecretTable
@@ -180,11 +187,15 @@ static NSEvent *returnEdits(NSEvent *e) {
 	if ([rows isKindOfClass:[NSArray class]]) {
 		for (id r in rows) {
 			if ([r isKindOfClass:[NSDictionary class]]) {
-				id name = r[@"name"], value = r[@"value"];
-				[self.rows addObject:[@{
+				id name = r[@"name"], value = r[@"value"], access = r[@"access"];
+				NSMutableDictionary *row = [@{
 					@"name" : [name isKindOfClass:[NSString class]] ? name : @"",
 					@"value" : [value isKindOfClass:[NSString class]] ? value : @"",
-				} mutableCopy]];
+				} mutableCopy];
+				if ([access isKindOfClass:[NSDictionary class]]) {
+					row[@"access"] = [access mutableCopy];
+				}
+				[self.rows addObject:row];
 			}
 		}
 	}
@@ -209,6 +220,12 @@ static NSEvent *returnEdits(NSEvent *e) {
 		NSTextField *prefix = [NSTextField labelWithString:self.prefix];
 		prefix.textColor = NSColor.secondaryLabelColor;
 		return tableCell(name, prefix);
+	}
+	if ([column.identifier isEqual:@"access"]) {
+		// Not editable, so Tab and Return pass it by.
+		NSTextField *access = [NSTextField labelWithString:self.accessText ? self.accessText(r) : @""];
+		access.textColor = NSColor.secondaryLabelColor;
+		return tableCell(access, nil);
 	}
 	// The value: dots, unless it's plain or the row Show revealed.
 	NSTextField *value = [self cellField:r[@"value"] secure:(!self.plain && row != self.revealed) action:@selector(valueEdited:)];
@@ -293,6 +310,22 @@ static NSEvent *returnEdits(NSEvent *e) {
 - (void)tableViewSelectionDidChange:(NSNotification *)notification {
 	[self reveal:-1];
 	[self updateButtons];
+	if (self.selectionChanged) {
+		self.selectionChanged();
+	}
+}
+
+// refreshAccess updates the Access column's text in place: cells replaced
+// while the window's Tab order includes them leave AppKit pointers it loses.
+- (void)refreshAccess {
+	NSInteger column = [self.table columnWithIdentifier:@"access"];
+	if (column < 0) {
+		return;
+	}
+	for (NSInteger row = 0; row < (NSInteger)self.rows.count; row++) {
+		NSTextField *f = fieldOf([self.table viewAtColumn:column row:row makeIfNecessary:NO]);
+		f.stringValue = self.accessText ? self.accessText(self.rows[(NSUInteger)row]) : @"";
+	}
 }
 
 // reveal shows row's value in plain text (-1 for none), and hides any other.
@@ -364,11 +397,16 @@ static NSString *newKey(void) {
 	[self updateButtons];
 }
 
-// json is the rows, for the dialog's reply.
+// json is the rows, for the dialog's reply, with each key's access if
+// it's limited.
 - (NSArray *)json {
 	NSMutableArray *out = [NSMutableArray array];
 	for (NSDictionary *r in self.rows) {
-		[out addObject:@{@"name" : r[@"name"], @"value" : r[@"value"]}];
+		NSMutableDictionary *o = [@{@"name" : r[@"name"], @"value" : r[@"value"]} mutableCopy];
+		if (self.hasAccess && [r[@"access"] isKindOfClass:[NSDictionary class]]) {
+			o[@"access"] = r[@"access"];
+		}
+		[out addObject:o];
 	}
 	return out;
 }
@@ -453,6 +491,20 @@ static NSString *newKey(void) {
 @property(copy) NSString *ownDir;
 @property(copy) NSString *managedDir;
 @property(copy) NSString *lastMode;
+// The API Keys tab's access for the selected key (TODO item 96): everything,
+// or only what's ticked, with the model patterns; the hint says why it
+// can't be changed, when it can't. The version is llama-swap's, from Go: a
+// key can be limited from v281.
+@property(strong) NSTextField *accessTitle;
+@property(strong) NSButton *accessAll;
+@property(strong) NSButton *accessSome;
+@property(strong) NSButton *accessOperator;
+@property(strong) NSButton *accessInference;
+@property(strong) NSButton *accessUpstream;
+@property(strong) NSTextField *accessModelsLabel;
+@property(strong) NSTextView *accessModels;
+@property(strong) NSTextField *accessHint;
+@property NSInteger llamaSwapVersion;
 // Require these keys, which needs the managed folder, and the hint under it.
 @property(strong) NSButton *manageKeys;
 @property(strong) NSTextField *manageKeysHint;
@@ -540,10 +592,11 @@ static NSString *string(NSDictionary *d, NSString *key); // below, with the othe
 	self.chooseDir.enabled = own;
 	self.showDir.enabled = own || managed;
 	self.manageKeys.enabled = managed;
+	[self keysChanged:nil];          // limiting a key needs the managed folder
 	[self.peers setManaged:managed]; // peers, too, are written to the managed folder
 	[self corsChanged:nil];
 	self.manageKeysHint.stringValue = managed
-		? [NSString stringWithFormat:@"The app lists them in llama-swap's apiKeys, in its managed config folder. "
+		? [NSString stringWithFormat:@"The app gives them to llama-swap through its managed config folder. "
 		                             @"Otherwise, list them in llama-swap's config yourself:\n%@", self.keysExample]
 		: [NSString stringWithFormat:@"Needs Config folder: Managed by the app, on the General tab. "
 		                             @"Until then, list them in llama-swap's config yourself:\n%@", self.keysExample];
@@ -738,6 +791,137 @@ static NSString *string(NSDictionary *d, NSString *key); // below, with the othe
 	return NO;
 }
 
+// selectedKey is the API Keys table's selected row, or nil.
+- (NSMutableDictionary *)selectedKey {
+	NSInteger row = self.keys.table.selectedRow;
+	return row >= 0 && row < (NSInteger)self.keys.rows.count ? self.keys.rows[(NSUInteger)row] : nil;
+}
+
+// isAppKey reports whether row is the key the app uses, which keeps
+// everything: it reads llama-swap's events and logs, and unloads and pauses.
+- (BOOL)isAppKey:(NSDictionary *)row {
+	NSString *chosen = self.appKey.selectedItem.representedObject;
+	return chosen.length > 0 ? [row[@"name"] isEqual:chosen] : row == self.keys.rows.firstObject; // as Go's AppKey
+}
+
+// accessTextFor is the Access column's text for a key.
+- (NSString *)accessTextFor:(NSDictionary *)row {
+	if ([self isAppKey:row]) {
+		return @"Everything (the app's)";
+	}
+	return [row[@"access"] isKindOfClass:[NSDictionary class]] ? @"Limited" : @"Everything";
+}
+
+// showAccess shows the selected key's access, and whether it can be
+// changed: only with Require these keys, for llama-swap v281 or later, and
+// never for the app's own key. The hint says why not, when it can't.
+- (void)showAccess {
+	NSMutableDictionary *key = [self selectedKey];
+	BOOL required = [self.dirMode.selectedItem.representedObject isEqual:@"managed"] && self.manageKeys.state == NSControlStateValueOn;
+	BOOL app = key != nil && [self isAppKey:key];
+	BOOL usable = key != nil && required && self.llamaSwapVersion >= 281 && !app;
+	NSDictionary *access = [key[@"access"] isKindOfClass:[NSDictionary class]] && !app ? key[@"access"] : nil;
+	NSString *name = [key[@"name"] length] > 0 ? [self.keys.prefix stringByAppendingString:key[@"name"]] : nil;
+	self.accessTitle.stringValue = name != nil ? [NSString stringWithFormat:@"What %@ may use", name] : @"What a key may use";
+	self.accessAll.state = access == nil ? NSControlStateValueOn : NSControlStateValueOff;
+	self.accessSome.state = access != nil ? NSControlStateValueOn : NSControlStateValueOff;
+	self.accessOperator.state = [access[@"operator"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+	self.accessInference.state = [access[@"inference"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+	self.accessUpstream.state = [access[@"upstream"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+	NSString *models = string(access, @"models");
+	if (![self.accessModels.string isEqual:models]) {
+		self.accessModels.string = models;
+	}
+	self.accessAll.enabled = self.accessSome.enabled = usable;
+	BOOL some = usable && access != nil;
+	self.accessOperator.enabled = self.accessInference.enabled = self.accessUpstream.enabled = some;
+	// The models only matter for what reaches them.
+	BOOL reaches = some && ([access[@"inference"] boolValue] || [access[@"upstream"] boolValue]);
+	self.accessModels.editable = reaches;
+	self.accessModels.textColor = reaches ? NSColor.labelColor : NSColor.secondaryLabelColor;
+	// A label isn't greyed by turning it off, as a control is.
+	self.accessModelsLabel.textColor = reaches ? NSColor.labelColor : NSColor.disabledControlTextColor;
+
+	NSString *hint = @"";
+	if (key == nil) {
+		hint = self.keys.rows.count > 0 ? @"Select a key to see what it may use." : @"";
+	} else if (!required) {
+		hint = @"A key can be limited while the app requires the keys: Require these keys in llama-swap, above.";
+	} else if (self.llamaSwapVersion == 0) {
+		hint = @"The app can't tell llama-swap's version, so keys can't be limited: that takes v281 or later.";
+	} else if (self.llamaSwapVersion < 281) {
+		hint = [NSString stringWithFormat:@"Limiting a key takes llama-swap v281 or later; this one is v%ld.", (long)self.llamaSwapVersion];
+	} else if (app) {
+		hint = @"The app's own key keeps everything: it reads llama-swap's events and logs, and unloads and pauses models.";
+	} else if (self.llamaSwapVersion < 282 && [self anyLimited]) {
+		hint = @"llama-swap v281 can't read hashed keys, so with a key limited, the keys go in a file as they are, which only you "
+		       @"can read. v282 and later get only their hashes.";
+	}
+	self.accessHint.stringValue = hint;
+	self.accessHint.hidden = hint.length == 0;
+}
+
+// anyLimited reports whether a key other than the app's has less than
+// everything.
+- (BOOL)anyLimited {
+	for (NSDictionary *row in self.keys.rows) {
+		if ([row[@"access"] isKindOfClass:[NSDictionary class]] && ![self isAppKey:row]) {
+			return YES;
+		}
+	}
+	return NO;
+}
+
+// accessChanged records a change to the selected key's access in its row.
+// Back to everything, its limits are put aside, and come back if it's
+// limited again before Save.
+- (void)accessChanged:(id)sender {
+	NSMutableDictionary *key = [self selectedKey];
+	if (key == nil) {
+		return;
+	}
+	if (sender == self.accessAll) {
+		if (key[@"access"] != nil) {
+			key[@"stash"] = key[@"access"];
+			[key removeObjectForKey:@"access"];
+		}
+	} else if (sender == self.accessSome) {
+		if (key[@"access"] == nil) {
+			// The usual limit to start from: the models, through the API.
+			key[@"access"] = key[@"stash"] ?: [@{@"operator" : @NO, @"inference" : @YES, @"upstream" : @NO, @"models" : @"**"} mutableCopy];
+		}
+	} else {
+		NSMutableDictionary *a = key[@"access"];
+		if (![a isKindOfClass:[NSMutableDictionary class]]) {
+			return;
+		}
+		// @YES and @NO: a boxed comparison becomes JSON 1 or 0.
+		a[@"operator"] = self.accessOperator.state == NSControlStateValueOn ? @YES : @NO;
+		a[@"inference"] = self.accessInference.state == NSControlStateValueOn ? @YES : @NO;
+		a[@"upstream"] = self.accessUpstream.state == NSControlStateValueOn ? @YES : @NO;
+	}
+	[self.keys refreshAccess];
+	[self showAccess];
+}
+
+// textDidChange keeps the models typed for the selected key in its row.
+- (void)textDidChange:(NSNotification *)n {
+	if (n.object != self.accessModels) {
+		return;
+	}
+	NSMutableDictionary *a = [self selectedKey][@"access"];
+	if ([a isKindOfClass:[NSMutableDictionary class]]) {
+		a[@"models"] = [self.accessModels.string copy];
+	}
+}
+
+// keysChanged follows Require these keys and the key the app uses, which
+// decide what the access can be.
+- (void)keysChanged:(id)sender {
+	[self.keys refreshAccess];
+	[self showAccess];
+}
+
 // refreshAppKey lists the named keys in the "app uses" popup, keeping the
 // choice if that key is still there.
 - (void)refreshAppKey {
@@ -914,6 +1098,13 @@ static NSView *secretTable(LSLSecretTable *t, NSString *nameTitle, NSString *val
 	value.width = width - name.width;
 	[table addTableColumn:name];
 	[table addTableColumn:value];
+	if (t.hasAccess) {
+		NSTableColumn *access = [[NSTableColumn alloc] initWithIdentifier:@"access"];
+		access.title = @"Access";
+		access.width = round(width * 0.3);
+		value.width -= access.width;
+		[table addTableColumn:access];
+	}
 	table.dataSource = t;
 	table.delegate = t;
 	table.usesAlternatingRowBackgroundColors = YES;
@@ -1711,7 +1902,7 @@ char *lsl_preferences(const char *json, int *result) {
 		explain(@"Leave empty to look in the usual install locations.", @[ binaryLabel, c.binary ]);
 		NSTextField *dirLabel = label(@"Config folder:");
 		explain(@"llama-swap also reads the folder's .yaml files. Managed by the app is a folder the app keeps "
-		        @"for the settings it writes for llama-swap, such as Require these keys (Secrets tab).",
+		        @"for the settings it writes for llama-swap, such as Require these keys (API Keys tab).",
 		        @[ dirLabel, c.dirMode ]);
 		// A title above it, like the lists on the other tabs.
 		NSTextField *envTitle = label(@"Environment");
@@ -1733,7 +1924,7 @@ char *lsl_preferences(const char *json, int *result) {
 			@[ empty, watch ],
 			@[ listenLabel, row(@[ c.listenHost, portLabel, c.listenPort ]) ],
 			@[ empty, hint(@"Use 0.0.0.0 for other machines to reach llama-swap. They can then use all of it, "
-			                @"including unloading models and reading logs, unless its config sets API keys (Secrets tab).") ],
+			                @"including unloading models and reading logs, unless its config sets API keys (API Keys tab).") ],
 		]);
 		hugLabels(paths);
 		NSStackView *healthRow = row(@[ label(@"Health check every:"), seconds, label(@"seconds") ]);
@@ -1794,7 +1985,7 @@ char *lsl_preferences(const char *json, int *result) {
 		]);
 
 		// Tweaks: settings that fit no other tab. How long a secret copied
-		// on the Secrets tab stays on the clipboard: fixed choices, or never.
+		// on the API Keys and Secrets tabs stays on the clipboard: fixed choices, or never.
 		NSPopUpButton *clearAfter = [[NSPopUpButton alloc] init];
 		for (NSArray *choice in @[ @[ @10, @"10 seconds" ], @[ @30, @"30 seconds" ], @[ @60, @"60 seconds" ],
 		                           @[ @90, @"90 seconds" ], @[ @120, @"2 minutes" ], @[ @300, @"5 minutes" ],
@@ -1807,7 +1998,7 @@ char *lsl_preferences(const char *json, int *result) {
 			[clearAfter selectItemWithTag:90];
 		}
 		NSTextField *clearLabel = label(@"Clear a copied secret after:");
-		explain(@"Copy, on the Secrets tab, puts a key or a secret variable on the clipboard for this Mac only, marked so that "
+		explain(@"Copy, on the API Keys and Secrets tabs, puts a key or a secret variable on the clipboard for this Mac only, marked so that "
 		        @"clipboard managers don't record it. After this long the app clears it, unless something else has been "
 		        @"copied since. Quitting the app clears it too. With Never, it stays until something else is copied.",
 		        @[ clearLabel, clearAfter ]);
@@ -1929,15 +2120,26 @@ char *lsl_preferences(const char *json, int *result) {
 		[tweaks setCustomSpacing:16 afterView:keepPausedAppRow];
 		[tweaks setCustomSpacing:4 afterView:c.wiredBox];
 
-		// Secrets: the API keys, then the secret environment variables.
+		// API Keys: the keys, each with what it may use (TODO item 96); then
+		// Secrets: the secret environment variables.
 		c.keys = [[LSLSecretTable alloc] initWithRows:in[@"apiKeys"]];
 		c.keys.prefix = string(in, @"keyPrefix");
 		c.keys.capitals = YES;
 		c.keys.generates = YES;
 		c.keys.placeholder = @"NAME";
+		c.keys.hasAccess = YES;
+		id version = in[@"llamaSwapVersion"];
+		c.llamaSwapVersion = [version isKindOfClass:[NSNumber class]] ? [version integerValue] : 0;
 		__weak LSLPrefsController *weak = c;
 		c.keys.namesChanged = ^{
 			[weak refreshAppKey];
+			[weak keysChanged:nil]; // the app's key may be another row now
+		};
+		c.keys.accessText = ^NSString *(NSDictionary *row) {
+			return [weak accessTextFor:row];
+		};
+		c.keys.selectionChanged = ^{
+			[weak showAccess];
 		};
 		c.vars = [[LSLSecretTable alloc] initWithRows:in[@"secretEnv"]];
 		c.vars.placeholder = @"HF_TOKEN";
@@ -1950,6 +2152,8 @@ char *lsl_preferences(const char *json, int *result) {
 			return weakClear ? (NSTimeInterval)weakClear.selectedTag : 90;
 		};
 		c.appKey = [[NSPopUpButton alloc] init];
+		c.appKey.target = c;
+		c.appKey.action = @selector(keysChanged:);
 		// A menu is as wide as its longest item, and a long key name made
 		// the whole dialog wider: it gives way instead, as the Peers tab's
 		// Key menu does, shortening its title with "…".
@@ -1961,6 +2165,8 @@ char *lsl_preferences(const char *json, int *result) {
 		}
 		c.keysExample = [NSString stringWithFormat:@"apiKeys: [\"${env.%@NAME}\", …]", c.keys.prefix];
 		c.manageKeys = checkbox(@"Require these keys in llama-swap", in[@"manageApiKeys"]);
+		c.manageKeys.target = c;
+		c.manageKeys.action = @selector(keysChanged:);
 		// The longer of its two texts, for sizing the tab; dirModeChanged
 		// sets the real one.
 		c.manageKeysHint = hint([NSString stringWithFormat:@"Needs Config folder: Managed by the app, on the General tab. "
@@ -1972,24 +2178,65 @@ char *lsl_preferences(const char *json, int *result) {
 		NSView *keysTable = secretTable(c.keys, @"Variable", @"Key", 540);
 		NSView *varsTable = secretTable(c.vars, @"Variable", @"Value", 540);
 		// On the whole box, column headers and buttons included.
-		explain(@"Kept in your login keychain.", @[ keysTitle, keysTable ]);
+		explain(@"Kept in your login keychain. From llama-swap v282, the app gives it only their hashes, "
+		        @"except its own key, which it sends on its own requests.",
+		        @[ keysTitle, keysTable ]);
 		explain(@"Like Environment on the General tab, for values to keep out of files, such as HF_TOKEN. "
 		        @"Kept in your login keychain.",
 		        @[ varsTitle, varsTable ]);
 		NSTextField *appKeyLabel = label(@"The app uses:");
 		explain(@"Any of the keys works; the app sends this one on its own requests.", @[ appKeyLabel, c.appKey ]);
 		NSStackView *appKeyRow = row(@[ appKeyLabel, c.appKey ]);
-		NSStackView *secrets = column(@[
+
+		// What the selected key may use: everything, or only what's ticked,
+		// as llama-swap's grants (root; operator, inference, upstream and
+		// model patterns).
+		c.accessTitle = label(@"What a key may use");
+		c.accessTitle.font = keysTitle.font;
+		// Radio buttons with one action and one superview act as a group.
+		c.accessAll = [NSButton radioButtonWithTitle:@"Everything" target:c action:@selector(accessChanged:)];
+		c.accessSome = [NSButton radioButtonWithTitle:@"Only what's ticked:" target:c action:@selector(accessChanged:)];
+		c.accessOperator = [NSButton checkboxWithTitle:@"The web UI, its logs, and unloading and pausing models"
+		                                        target:c
+		                                        action:@selector(accessChanged:)];
+		c.accessInference = [NSButton checkboxWithTitle:@"Models, through the API (/v1/…)" target:c action:@selector(accessChanged:)];
+		c.accessUpstream = [NSButton checkboxWithTitle:@"Model servers directly (/upstream/…)" target:c action:@selector(accessChanged:)];
+		NSTextView *models;
+		NSScrollView *modelsArea = area(@"", c, &models);
+		c.accessModels = models;
+		c.accessModelsLabel = label(@"Models:");
+		explain(@"llama-swap's root grant: everything, as every key had before. The app's own key always has it.", @[ c.accessAll ]);
+		explain(@"The operator grant: signing in to llama-swap's web UI, its activity and logs, and unloading and pausing "
+		        @"models (/ui, /api, /logs, /metrics, /running). The Playground also needs Models.",
+		        @[ c.accessOperator ]);
+		explain(@"The inference grant: llama-swap's API, such as /v1/chat/completions and /v1/models, for the models below.",
+		        @[ c.accessInference ]);
+		explain(@"The upstream grant: each model's own server, through /upstream/<model>/ (and /comfyui, /audiocpp), "
+		        @"for the models below.",
+		        @[ c.accessUpstream ]);
+		explain(@"One pattern per line: * matches within one part of a model's name, ** across parts, so ** is every model. "
+		        @"A peer's models are peer/model.",
+		        @[ c.accessModelsLabel, modelsArea ]);
+		NSStackView *modelsRow = row(@[ c.accessModelsLabel, modelsArea ]);
+		modelsRow.alignment = NSLayoutAttributeTop;
+		NSView *ticked = underTitle(column(@[ c.accessOperator, c.accessInference, c.accessUpstream, modelsRow ]), c.accessSome);
+		c.accessHint = hint(@"");
+		NSStackView *keysView = column(@[
 			keysTitle,
 			keysTable,
 			c.manageKeys,
 			c.manageKeysHint,
 			appKeyRow,
-			varsTitle,
-			varsTable,
+			c.accessTitle,
+			c.accessAll,
+			c.accessSome,
+			ticked,
+			c.accessHint,
 		]);
-		[secrets setCustomSpacing:16 afterView:appKeyRow];
-		stretched(secrets, @[ keysTable, varsTable ]);
+		[keysView setCustomSpacing:20 afterView:appKeyRow];
+		stretched(keysView, @[ keysTable ]);
+		NSStackView *secrets = column(@[ varsTitle, varsTable ]);
+		stretched(secrets, @[ varsTable ]);
 
 		// Security: which web pages may use llama-swap.
 		NSTextField *webTitle = label(@"Web pages");
@@ -2010,7 +2257,7 @@ char *lsl_preferences(const char *json, int *result) {
 		                  @"config count too; a switch or cache time set differently there stops llama-swap from loading.");
 		NSTextField *pagesWarning = hint(@"By default llama-swap lets any web page use it, including pages open in your browser now. "
 		                                 @"This limits it to the pages you list. A page can still send a simple request, such as an "
-		                                 @"unload, without reading the reply; API keys stop that (Secrets tab).");
+		                                 @"unload, without reading the reply; API keys stop that (API Keys tab).");
 		explain(@"One per line, as the browser shows it, such as http://localhost:3000: no path, no trailing slash.",
 		        @[ originsArea, c.corsOrigins ]);
 		NSStackView *cacheRow = row(@[ label(@"Browsers may cache a check for:"), c.corsMaxAge, label(@"seconds") ]);
@@ -2084,6 +2331,7 @@ char *lsl_preferences(const char *json, int *result) {
 		// its accessory view's frame.
 		NSTabView *tabs = [[NSTabView alloc] init];
 		[tabs addTabViewItem:tab(@"general", @"General", general, YES)];
+		[tabs addTabViewItem:tab(@"keys", @"API Keys", keysView, YES)];
 		[tabs addTabViewItem:tab(@"secrets", @"Secrets", secrets, YES)];
 		[tabs addTabViewItem:tab(@"peers", @"Peers", peersView, YES)];
 		[tabs addTabViewItem:tab(@"security", @"Security", security, YES)];
@@ -2113,10 +2361,13 @@ char *lsl_preferences(const char *json, int *result) {
 			[c.peers.table selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
 		}
 		[c.peers showSelected];
-		[c dirModeChanged:nil];
+		if (c.keys.rows.count > 0) {
+			[c.keys.table selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+		}
+		[c dirModeChanged:nil]; // and the keys' access
 		[c httpsChanged];
 		NSString *first = string(in, @"tab");
-		if ([@[ @"secrets", @"peers", @"security", @"logs", @"tweaks" ] containsObject:first]) {
+		if ([@[ @"keys", @"secrets", @"peers", @"security", @"logs", @"tweaks" ] containsObject:first]) {
 			[tabs selectTabViewItemWithIdentifier:first];
 		}
 
@@ -2131,7 +2382,8 @@ char *lsl_preferences(const char *json, int *result) {
 		[alert addButtonWithTitle:@"Cancel"]; // Escape
 		[alert layout];
 		NSString *shown = tabs.selectedTabViewItem.identifier;
-		alert.window.initialFirstResponder = [shown isEqual:@"secrets"] ? (NSView *)c.keys.table
+		alert.window.initialFirstResponder = [shown isEqual:@"keys"]      ? (NSView *)c.keys.table
+		                                     : [shown isEqual:@"secrets"] ? (NSView *)c.vars.table
 		                                     : [shown isEqual:@"peers"] ? (NSView *)c.peers.table
 		                                     : [shown isEqual:@"security"] ? (NSView *)c.corsRestrict
 		                                     : [shown isEqual:@"logs"]  ? (NSView *)c.launcherLog
