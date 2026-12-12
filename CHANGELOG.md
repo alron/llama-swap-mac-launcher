@@ -3,7 +3,7 @@
 What changed in each release. Versions before 0.2.1 were shared privately,
 not published; they're listed for people who had them.
 
-## Unreleased
+## 0.3.8 (2026-12-12)
 
 - **API keys with limited access** (Settings → API Keys, a new tab, with
   llama-swap v281 or later): each key can be limited to the web UI and

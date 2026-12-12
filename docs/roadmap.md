@@ -6,7 +6,7 @@ Items keep their numbers; a new one takes the next, from 96. When one is done, i
 
 ## Next release
 
-0.3.7 was published on 2026-11-28: HTTPS with the user's own certificate (item 35), and no Metal figure for macOS's GPU memory default (item 92). 0.3.6 (2026-11-10) waits at launch for llama-swap's files on a disk that mounts after login (item 91); 0.3.5 (2026-11-08) has Fetch Models remove what a peer no longer serves (item 88), stops a config reload flashing a notification (item 89), and fixes what three security reviews of 0.3.4 found (items 81 to 87). The finished items are in [done.md](done.md). 0.3.8, on the `release/0.3.8` branch, has item 96, API keys with limited access ([done.md](done.md#item-96)); the next big step after it is 0.4 ([below](#04), item 47).
+0.3.8 was published on 2026-12-12: API keys with limited access (item 96), and Go 1.27.5. 0.3.7 (2026-11-28) has HTTPS with the user's own certificate (item 35), and no Metal figure for macOS's GPU memory default (item 92). 0.3.6 (2026-11-10) waits at launch for llama-swap's files on a disk that mounts after login (item 91); 0.3.5 (2026-11-08) has Fetch Models remove what a peer no longer serves (item 88), stops a config reload flashing a notification (item 89), and fixes what three security reviews of 0.3.4 found (items 81 to 87). The finished items are in [done.md](done.md). Nothing is planned for the next release yet, apart from `settings-keys.png`, item 96's screenshot; the next big step is 0.4 ([below](#04), item 47).
 
 ## Blocked
 
