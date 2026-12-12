@@ -624,8 +624,12 @@ your browser right now. The **Security** tab, with **Config folder** set to
   line, as the browser shows them: `http://localhost:3000`, with no path and
   no trailing slash. A front end such as Open WebUI goes here. llama-swap's
   own UI doesn't need to: it's the same site.
-- **Let them send cookies and Authorization headers:** for a page that logs
-  in to llama-swap with a key from the browser.
+- **Let them send cookies and Authorization headers:** for a page that
+  makes its requests with the browser's credentials included
+  (`credentials: "include"`), whose replies the browser lets it read only
+  with this. A page that sends a key itself, as `Authorization: Bearer`,
+  doesn't need it, and no page can use your own sign-in to llama-swap's UI
+  (with a llama-swap older than v277, see below).
 - **Let them reach llama-swap on this network from a public site:** Chrome
   asks before a page on a public site uses a server on your network
   (Private Network Access), and llama-swap answers yes only with this.
@@ -736,8 +740,11 @@ showing what.
   from starting: Start and Restart report
   `environment variable 'LLSL_…' is not set` and leave the running
   llama-swap as it was.
-- With keys set, **Open llama-swap UI** gets a login prompt from your
-  browser: any user name, and one of the keys as the password.
+- With keys set, **Open llama-swap UI** opens llama-swap's sign-in page:
+  enter one of the keys, which a password manager can fill. The browser
+  stays signed in until the key is removed or llama-swap restarts; a config
+  reload keeps it signed in. A llama-swap older than v281 has your browser
+  ask instead: any user name, and one of the keys as the password.
 - **The app checks.** Once llama-swap is ready, it asks it, without a key,
   for something that needs one. If llama-swap answers, the menu and
   `llsl status` (`warning`) say so when it matters: the app has keys that
