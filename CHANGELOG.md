@@ -5,9 +5,9 @@ not published; they're listed for people who had them.
 
 ## Unreleased
 
-- Tested with llama-swap v281, whose web UI signs you in with a form, which
-  password managers can fill, in place of the browser's login prompt. The
-  README describes it under API keys.
+- Tested with llama-swap v282. Since v281, its web UI signs you in with a
+  form, which password managers can fill, in place of the browser's login
+  prompt. The README describes it under API keys.
 
 ## 0.3.7 (2026-11-28)
 
