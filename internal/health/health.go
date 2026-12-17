@@ -30,7 +30,7 @@ import (
 // API, so the app notes in its log when it runs a newer llama-swap: after
 // an upgrade breaks something, that note is the first clue. Bump it
 // whenever that test passes against a newer release.
-const TestedVersion = 282
+const TestedVersion = 284
 
 // MinimumVersion is the oldest llama-swap release the app is known to work
 // with: v252 added -validate, and older ones lack parts of the API too.
@@ -50,6 +50,12 @@ const (
 	AuthFileVersion   = 281
 	HashedKeysVersion = 282
 )
+
+// HeaderFlagVersion is the first llama-swap release with the allowHeaderFlag
+// grant (x-llama-swap-<flag> headers, its pull request #1492), which a key
+// with full access needs from then on; an older one refuses a file naming
+// it.
+const HeaderFlagVersion = 284
 
 // FaultMarker is what a llama-server logs when a GPU error has left its
 // backend unusable. From then on every completion against that model fails

@@ -54,9 +54,9 @@ func keyModeFor(p prefs.Prefs, version int) keyMode {
 const authFileHeader = "# Written by Llama Swap Launcher, which replaces this file whenever its API keys change.\n" +
 	"# Change them in the app's Settings, on the API Keys tab.\n"
 
-// authFileData is the authFile for p's keys in mode: every key but the
-// app's own, with its access, as the key's SHA-256 with keysHashed and as
-// the key itself with keysFile. With keysEnv nothing uses the file, and
+// authFileData is the authFile for p's keys in mode, for a llama-swap of
+// version (its number): every key but the app's own, with its access, as
+// the key's SHA-256 with keysHashed and as the key itself with keysFile. With keysEnv nothing uses the file, and
 // it lists no keys, so none is left on disk. values are the keys by
 // variable (LLSL_NAME).
 //
@@ -64,7 +64,7 @@ const authFileHeader = "# Written by Llama Swap Launcher, which replaces this fi
 // read the file (until its pull request #1453) and llama-swap won't start
 // with one it refuses: none empty or with a space, and none twice. The app
 // keeps its own key out of the file, but it mustn't be another's either.
-func authFileData(p prefs.Prefs, values map[string]string, mode keyMode) ([]byte, error) {
+func authFileData(p prefs.Prefs, values map[string]string, mode keyMode, version int) ([]byte, error) {
 	var b strings.Builder
 	b.WriteString(authFileHeader)
 	if mode == keysEnv {
@@ -96,7 +96,9 @@ func authFileData(p prefs.Prefs, values map[string]string, mode keyMode) ([]byte
 		fmt.Fprintf(&keys, "  - name: %s\n    key: %s\n    grants:\n", v, quoted(fileKey(key, mode)))
 		access, limited := p.APIKeyAccess[name]
 		if !limited {
-			keys.WriteString("      - root\n")
+			for _, g := range fullAccess(version) {
+				fmt.Fprintf(&keys, "      - %s\n", g)
+			}
 			continue
 		}
 		for _, g := range []struct {
@@ -120,6 +122,20 @@ func authFileData(p prefs.Prefs, values map[string]string, mode keyMode) ([]byte
 		b.WriteString(keys.String())
 	}
 	return []byte(b.String()), nil
+}
+
+// fullAccess is everything a key may do, as the grants that list it, for a
+// llama-swap of version. Not root, which llama-swap removed after v284 (its
+// pull request #1497: a file naming it no longer loads), in favour of this
+// list: up to v283 these four were every grant there was, and v284 added
+// allowHeaderFlag, which an older llama-swap would refuse. The grants added
+// since stay out, as llama-swap's own full access leaves them out.
+func fullAccess(version int) []string {
+	g := []string{"operator", "inference", "upstream", `model: "**"`}
+	if version >= health.HeaderFlagVersion {
+		g = append(g, `allowHeaderFlag: "*"`)
+	}
+	return g
 }
 
 // fileKey is key as the authFile gives it in mode: "sha256:" and the hex

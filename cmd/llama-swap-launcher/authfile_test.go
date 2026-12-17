@@ -48,7 +48,7 @@ func TestKeyModeFor(t *testing.T) {
 
 func TestAuthFileHashed(t *testing.T) {
 	p, values := keyPrefs()
-	got, err := authFileData(p, values, keysHashed)
+	got, err := authFileData(p, values, keysHashed, 284)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,11 @@ func TestAuthFileHashed(t *testing.T) {
   - name: LLSL_FULL
     key: "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     grants:
-      - root
+      - operator
+      - inference
+      - upstream
+      - model: "**"
+      - allowHeaderFlag: "*"
   - name: LLSL_CHAT
     key: "sha256:` + strings.TrimPrefix(fileKey("sk-chat:x", keysHashed), "sha256:") + `"
     grants:
@@ -74,9 +78,35 @@ func TestAuthFileHashed(t *testing.T) {
 	}
 }
 
+// Full access is a list of grants, never root, which llama-swap removed
+// after v284 (its pull request #1497): a file naming it no longer loads.
+// allowHeaderFlag only from v284, which added it; an older one refuses it.
+func TestFullAccess(t *testing.T) {
+	p, values := keyPrefs()
+	for _, tt := range []struct {
+		version    int
+		headerFlag bool
+	}{{281, false}, {283, false}, {284, true}, {290, true}} {
+		got, err := authFileData(p, values, keysHashed, tt.version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(got)
+		if strings.Contains(s, "root") {
+			t.Errorf("v%d: root is written:\n%s", tt.version, s)
+		}
+		if !strings.Contains(s, "      - operator\n      - inference\n      - upstream\n      - model: \"**\"\n") {
+			t.Errorf("v%d: no full access for LLSL_FULL:\n%s", tt.version, s)
+		}
+		if strings.Contains(s, `allowHeaderFlag: "*"`) != tt.headerFlag {
+			t.Errorf("v%d: allowHeaderFlag written %v, want %v", tt.version, !tt.headerFlag, tt.headerFlag)
+		}
+	}
+}
+
 func TestAuthFilePlainForV281(t *testing.T) {
 	p, values := keyPrefs()
-	got, err := authFileData(p, values, keysFile)
+	got, err := authFileData(p, values, keysFile, 281)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,13 +123,13 @@ func TestAuthFilePlainForV281(t *testing.T) {
 
 func TestAuthFileUnused(t *testing.T) {
 	p, values := keyPrefs()
-	got, err := authFileData(p, values, keysEnv)
+	got, err := authFileData(p, values, keysEnv, 284)
 	if err != nil || string(got) != authFileHeader+"keys: []\n" {
 		t.Errorf("got %q, %v; want no keys", got, err)
 	}
 	only := p
 	only.APIKeys, only.APIKeyAccess = []string{"APP"}, nil
-	if got, _ := authFileData(only, values, keysHashed); !strings.HasSuffix(string(got), "keys: []\n") {
+	if got, _ := authFileData(only, values, keysHashed, 284); !strings.HasSuffix(string(got), "keys: []\n") {
 		t.Errorf("with only the app's key: got %q", got)
 	}
 }
@@ -120,7 +150,7 @@ func TestAuthFileErrors(t *testing.T) {
 		{missing, "LLSL_FULL has no value"},
 		{spaced, "LLSL_FULL has a space"},
 	} {
-		if _, err := authFileData(p, tt.values, keysHashed); err == nil || !strings.Contains(err.Error(), tt.want) {
+		if _, err := authFileData(p, tt.values, keysHashed, 284); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("got %v, want %q", err, tt.want)
 		}
 	}
@@ -195,7 +225,7 @@ func (e errTest) Error() string { return string(e) }
 
 func TestAuthKeysLeftOut(t *testing.T) {
 	p, values := keyPrefs()
-	b, _ := authFileData(p, values, keysFile)
+	b, _ := authFileData(p, values, keysFile, 281)
 	got := string(authKeysLeftOut(b))
 	for _, secret := range []string{"abc", "sk-chat"} {
 		if strings.Contains(got, secret) {
