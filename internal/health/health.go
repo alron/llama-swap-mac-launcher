@@ -106,6 +106,11 @@ type Snapshot struct {
 	// models are unloaded, and requests for them refused until it's
 	// resumed. Peer models aren't affected.
 	CanPause, Paused bool
+	// Version and Built are what llama-swap says of itself at /api/version,
+	// in the form its -version prints ("v284 (d243996)",
+	// "2026-12-17T06:14:48Z"), asked once per connection; "" until it
+	// answers. The app uses them when it couldn't read the binary's.
+	Version, Built string
 }
 
 // Request is a request llama-swap is serving.
@@ -206,8 +211,10 @@ type Monitor struct {
 	problem   string // see Snapshot.Problem
 	refusal   int    // the last refusal's HTTP status, so each is logged once
 	open      bool   // see Snapshot.Open
-	canPause  bool   // see Snapshot.CanPause
-	paused    bool   // see Snapshot.Paused
+	version   string // see Snapshot.Version
+	built     string
+	canPause  bool // see Snapshot.CanPause
+	paused    bool // see Snapshot.Paused
 	inflight  map[string]Request
 	speed     map[string]float64 // tokens per second, by model; see Model.TokensPerSecond
 	connected bool
@@ -294,7 +301,7 @@ func (m *Monitor) Snapshot() Snapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := Snapshot{Healthy: m.connected && m.healthOK, WasHealthy: m.was, Problem: m.problem, Open: m.open,
-		CanPause: m.canPause, Paused: m.paused}
+		CanPause: m.canPause, Paused: m.paused, Version: m.version, Built: m.built}
 	for _, r := range m.inflight {
 		s.InFlight = append(s.InFlight, r)
 	}
@@ -350,6 +357,7 @@ func (m *Monitor) streamEvents(ctx context.Context) bool {
 	}
 	m.update(func() { m.connected, m.problem, m.refusal = true, "", 0 })
 	go m.probeOpen(ctx)
+	go m.askVersion(ctx)
 
 	sc := newScanner(resp.Body)
 	for sc.Scan() {
@@ -740,6 +748,35 @@ func (m *Monitor) probeOpen(ctx context.Context) {
 	_ = resp.Body.Close()                 // nothing left to read
 	open := resp.StatusCode == http.StatusOK
 	m.update(func() { m.open = open })
+}
+
+// askVersion asks llama-swap for its version (/api/version, with the
+// app's key) and records it in the form -version prints.
+func (m *Monitor) askVersion(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := m.request(ctx, http.MethodGet, "/api/version")
+	if err != nil {
+		return
+	}
+	resp, err := m.client.Do(req)
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	var v struct {
+		Version string `json:"version"`
+		Commit  string `json:"commit"`
+		Date    string `json:"build_date"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&v) != nil || v.Version == "" {
+		return
+	}
+	version := v.Version
+	if v.Commit != "" {
+		version += " (" + v.Commit + ")"
+	}
+	m.update(func() { m.version, m.built = version, v.Date })
 }
 
 // refused records why llama-swap refused the event stream, and logs it the

@@ -419,7 +419,14 @@ func (a *app) spec(running string) (supervisor.Spec, error) {
 		return supervisor.Spec{}, fmt.Errorf("can't read the config: %w", err)
 	}
 
-	v, built := supervisor.BinaryVersion(bin)
+	// For a start, read patiently, since the version decides how the keys
+	// go to llama-swap; a live update goes by the running one's anyway.
+	var v, built string
+	if running != "" {
+		v, built = supervisor.BinaryVersion(bin)
+	} else if v, built, err = supervisor.ReadVersion(bin); err != nil {
+		a.sup.Logf("can't tell llama-swap's version (%v); the app will ask llama-swap once it's running", err)
+	}
 	switch n := supervisor.VersionNumber(v); {
 	case n > health.TestedVersion:
 		a.sup.Logf("llama-swap %s is newer than v%d, the last version this app was tested with. "+
@@ -438,6 +445,10 @@ func (a *app) spec(running string) (supervisor.Spec, error) {
 		versionFor = running
 	}
 	mode := keyModeFor(p, supervisor.VersionNumber(versionFor))
+	if left := leftOut(p, mode); len(left) > 0 && running == "" {
+		a.sup.Logf("%s can't be given %s's limits, which take v%d or later, so %s left out until it can: refused, rather than given everything",
+			describeVersion(versionFor), strings.Join(left, " and "), health.AuthFileVersion, map[bool]string{true: "it's", false: "they're"}[len(left) == 1])
+	}
 	auth, err := authFileData(p, secrets, mode, supervisor.VersionNumber(versionFor))
 	if err != nil {
 		return supervisor.Spec{}, err

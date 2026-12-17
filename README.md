@@ -779,7 +779,12 @@ What's in that file depends on llama-swap's version:
 - **v281:** the keys themselves, since it can't read hashes, and only while
   a key is limited; otherwise the keys reach llama-swap as before. The file
   is readable only by you, and the API Keys tab says so.
-- **Older:** no file; keys can't be limited.
+- **Older:** no file; keys can't be limited, and a key that's limited isn't
+  given to llama-swap at all, so it's refused rather than given everything.
+  The same goes while the app can't tell llama-swap's version: it reads it
+  when starting llama-swap, and if that fails, asks llama-swap once it's
+  running, and its log says when a restart would give the keys their
+  limits.
 
 **Copy** puts the key (or a secret variable's value) on the clipboard the
 way password managers do: only on this Mac, so Universal Clipboard doesn't

@@ -328,6 +328,23 @@ func (s *Supervisor) UpdateConfigFiles(spec Spec) error {
 	return nil
 }
 
+// SetVersion records the version llama-swap pid reports of itself, when it
+// started with none, as ReadVersion couldn't tell: About, Settings and llsl
+// status then have it. It reports whether it recorded it; a known version
+// is never replaced, since the app gave llama-swap its keys by that one.
+func (s *Supervisor) SetVersion(pid int, version, built string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.run == nil || s.status.Pid != pid || s.status.Version != "" || version == "" {
+		return false
+	}
+	s.spec.Version, s.spec.Built = version, built
+	st := s.status
+	st.Version, st.Built = version, built
+	s.setStatus(st)
+	return true
+}
+
 // UpdateAuthFile writes spec's AuthFile for a running llama-swap, which
 // re-reads it by itself (at its first request two seconds or more after
 // the last look), with no reload and whether or not it watches its config:

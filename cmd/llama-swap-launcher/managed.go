@@ -45,9 +45,12 @@ func apiKeysFile(p prefs.Prefs, mode keyMode, authPath string) []byte {
 	// written, here. Key names are capitals, digits and underscores, which
 	// need no escaping.
 	if mode == keysEnv {
+		// Limited keys are left out: as apiKeys they'd have everything.
 		b.WriteString("apiKeys:\n")
 		for _, name := range p.APIKeys {
-			fmt.Fprintf(&b, "  - \"${env.%s%s}\"\n", prefs.KeyPrefix, name)
+			if !leftOutKey(p, name) {
+				fmt.Fprintf(&b, "  - \"${env.%s%s}\"\n", prefs.KeyPrefix, name)
+			}
 		}
 		return []byte(b.String())
 	}

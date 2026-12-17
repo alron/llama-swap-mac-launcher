@@ -3,6 +3,19 @@
 What changed in each release. Versions before 0.2.1 were shared privately,
 not published; they're listed for people who had them.
 
+## Unreleased
+
+- **Fixed: a limited API key could get everything** when the app couldn't
+  read llama-swap's version as it started it, as after a reboot, when a
+  first run can take longer than the app waited: it then gave llama-swap
+  every key as plain `apiKeys`, limits and all lost, until llama-swap next
+  restarted. Now a limited key is never given to llama-swap without its
+  limits: with a llama-swap older than v281, or one whose version is
+  unknown, it's left out, and refused. The app also waits longer for the
+  version, tries again, and logs it when it can't tell; then it asks the
+  running llama-swap, so About, Settings and `llsl status` have it, and the
+  log says when a restart would give the keys their limits.
+
 ## 0.3.9 (2026-12-17)
 
 - **Fixed: llama-swap after v284 refused the app's API keys,** and didn't

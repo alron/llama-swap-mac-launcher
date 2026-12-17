@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -180,9 +181,26 @@ func (a *app) watchHealth(ctx context.Context, m *health.Monitor, pid int) {
 				a.followPause(ctx, m, pid, snap.Paused)
 			}
 			a.forgetStopped(m.Snapshot())
+			a.fillVersion(m.Snapshot(), pid)
 			a.render()
 			a.reportFaults(m.Snapshot())
 		}
+	}
+}
+
+// fillVersion takes llama-swap's version from llama-swap itself when the
+// app couldn't read it from the binary when starting it, so About, Settings
+// and llsl status have it; and says when that version could take the API
+// keys' limits, which were left out at the start (leftOut).
+func (a *app) fillVersion(snap health.Snapshot, pid int) {
+	if !a.sup.SetVersion(pid, snap.Version, snap.Built) {
+		return
+	}
+	a.sup.Logf("llama-swap says it's %s", snap.Version)
+	p := a.currentPrefs()
+	if keyModeFor(p, supervisor.VersionNumber(snap.Version)) != keysEnv && len(leftOut(p, keysEnv)) > 0 {
+		a.sup.Logf("it can take %s's limits, which were left out when it started: restart llama-swap to give them to it",
+			strings.Join(leftOut(p, keysEnv), " and "))
 	}
 }
 

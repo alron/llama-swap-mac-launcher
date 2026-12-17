@@ -848,9 +848,12 @@ static NSString *string(NSDictionary *d, NSString *key); // below, with the othe
 	} else if (!required) {
 		hint = @"A key can be limited while the app requires the keys: Require these keys in llama-swap, above.";
 	} else if (self.llamaSwapVersion == 0) {
-		hint = @"The app can't tell llama-swap's version, so keys can't be limited: that takes v281 or later.";
+		hint = @"The app can't tell llama-swap's version, so keys can't be limited: that takes v281 or later. "
+		       @"Until then, a key that's limited isn't given to llama-swap at all.";
 	} else if (self.llamaSwapVersion < 281) {
-		hint = [NSString stringWithFormat:@"Limiting a key takes llama-swap v281 or later; this one is v%ld.", (long)self.llamaSwapVersion];
+		hint = [NSString stringWithFormat:@"Limiting a key takes llama-swap v281 or later; this one is v%ld. "
+		                                  @"Until then, a key that's limited isn't given to llama-swap at all.",
+		                                  (long)self.llamaSwapVersion];
 	} else if (app) {
 		hint = @"The app's own key keeps everything: it reads llama-swap's events and logs, and unloads and pauses models.";
 	} else if (self.llamaSwapVersion < 282 && [self anyLimited]) {

@@ -179,10 +179,39 @@ func llamaSwapSecrets(p prefs.Prefs, values map[string]string, mode keyMode) map
 func llamaSwapKeys(p prefs.Prefs, values map[string]string, mode keyMode) map[string]string {
 	env := map[string]string{}
 	for _, name := range p.APIKeys {
-		if mode == keysEnv || name == p.AppKey() {
+		if name == p.AppKey() || (mode == keysEnv && !leftOutKey(p, name)) {
 			v := prefs.KeyPrefix + name
 			env[v] = values[v]
 		}
 	}
 	return env
+}
+
+// leftOutKey reports whether llama-swap is denied the API key name with
+// keysEnv: a key the app manages and limits, whose limits only an authFile
+// can carry. As apiKeys it would have everything, so it isn't given at all
+// (a llama-swap older than v281, or one whose version the app can't tell).
+func leftOutKey(p prefs.Prefs, name string) bool {
+	return p.ManagesAPIKeys() && p.Limited(name) && name != p.AppKey()
+}
+
+// leftOut names the keys left out in mode, by variable, for the log.
+func leftOut(p prefs.Prefs, mode keyMode) []string {
+	var names []string
+	if mode == keysEnv {
+		for _, name := range p.APIKeys {
+			if leftOutKey(p, name) {
+				names = append(names, prefs.KeyPrefix+name)
+			}
+		}
+	}
+	return names
+}
+
+// describeVersion names a llama-swap by its version, for messages.
+func describeVersion(v string) string {
+	if v == "" {
+		return "a llama-swap whose version the app can't tell"
+	}
+	return "llama-swap " + v
 }
