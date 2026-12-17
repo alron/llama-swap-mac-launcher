@@ -3,7 +3,7 @@
 What changed in each release. Versions before 0.2.1 were shared privately,
 not published; they're listed for people who had them.
 
-## Unreleased
+## 0.3.9 (2026-12-17)
 
 - **Fixed: llama-swap after v284 refused the app's API keys,** and didn't
   start ("grant \"root\" was removed"). The app gave each key with full
