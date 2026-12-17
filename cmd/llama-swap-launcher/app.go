@@ -438,7 +438,7 @@ func (a *app) spec(running string) (supervisor.Spec, error) {
 		versionFor = running
 	}
 	mode := keyModeFor(p, supervisor.VersionNumber(versionFor))
-	auth, err := authFileData(p, secrets, mode)
+	auth, err := authFileData(p, secrets, mode, supervisor.VersionNumber(versionFor))
 	if err != nil {
 		return supervisor.Spec{}, err
 	}

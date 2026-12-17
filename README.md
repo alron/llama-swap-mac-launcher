@@ -20,7 +20,7 @@ The app doesn't include llama-swap; install that separately.
 ## Requirements
 
 - macOS 15 or later, Apple Silicon.
-- llama-swap v252 or later (tested with v282), and whatever its config runs
+- llama-swap v252 or later (tested with v284), and whatever its config runs
   (such as llama.cpp's `llama-server`). With Homebrew, as
   [llama-swap's README](https://github.com/mostlygeek/llama-swap/blob/main/README.md)
   describes:
@@ -599,7 +599,8 @@ it again. While it's off, its key's secret variable can be removed.
 The app writes them to `peers.yaml` in its config folder each time it
 starts llama-swap; the key goes in as `${env.NAME}`, never the key itself.
 llama-swap sends that key to the peer with every request, so choose a
-variable meant for that peer. With an `http://` URL, the key crosses the
+variable meant for that peer. A peer that wants a key needs one here: from
+v284, llama-swap no longer passes on the key your client sent it. With an `http://` URL, the key crosses the
 network unencrypted (see [Security](#security)).
 An `https://` peer works when macOS trusts its certificate: a public
 service's does; a self-signed one has to be trusted on this Mac first, or

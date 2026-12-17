@@ -203,7 +203,7 @@ func (a *app) applyPrefs(old, p prefs.Prefs, oldSecrets, secrets map[string]stri
 	case restartNeeded(old, p) || !maps.Equal(llamaSwapSecrets(old, oldSecrets, oldMode), llamaSwapSecrets(p, secrets, mode)):
 	case !managedFilesChanged(old, p, oldMode, mode, a.paths.AuthFile()):
 		detail = ""
-		if mode != keysEnv && authFileChanged(old, p, oldSecrets, secrets, oldMode, mode) {
+		if mode != keysEnv && authFileChanged(old, p, oldSecrets, secrets, oldMode, mode, running) {
 			a.updateAuthFile(st.Version)
 		}
 	case st.State == supervisor.Running && st.WatchConfig:
@@ -286,11 +286,11 @@ func managedFilesChanged(old, p prefs.Prefs, oldMode, mode keyMode, authPath str
 }
 
 // authFileChanged reports whether the authFile changes, with the secrets'
-// values before and after (by variable). One that can't be made counts as
-// changed, so writing it reports why.
-func authFileChanged(old, p prefs.Prefs, oldSecrets, secrets map[string]string, oldMode, mode keyMode) bool {
-	before, err1 := authFileData(old, oldSecrets, oldMode)
-	after, err2 := authFileData(p, secrets, mode)
+// values before and after (by variable), for a llama-swap of version. One
+// that can't be made counts as changed, so writing it reports why.
+func authFileChanged(old, p prefs.Prefs, oldSecrets, secrets map[string]string, oldMode, mode keyMode, version int) bool {
+	before, err1 := authFileData(old, oldSecrets, oldMode, version)
+	after, err2 := authFileData(p, secrets, mode, version)
 	return err1 != nil || err2 != nil || !bytes.Equal(before, after)
 }
 

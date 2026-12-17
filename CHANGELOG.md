@@ -3,6 +3,19 @@
 What changed in each release. Versions before 0.2.1 were shared privately,
 not published; they're listed for people who had them.
 
+## Unreleased
+
+- **Fixed: llama-swap after v284 refused the app's API keys,** and didn't
+  start ("grant \"root\" was removed"). The app gave each key with full
+  access llama-swap's `root` grant, which llama-swap's development version
+  has removed, and which its next release, v285, won't have. The app now
+  lists the grants instead, as llama-swap does: `operator`, `inference`,
+  `upstream`, `model: "**"`, and from v284 `allowHeaderFlag: "*"`. Keys
+  limited on the API Keys tab were never affected.
+- Tested with llama-swap v284. A peer that wants a key needs one on the
+  Peers tab: from v284, llama-swap no longer passes on the key your client
+  sent it.
+
 ## 0.3.8 (2026-12-12)
 
 - **API keys with limited access** (Settings → API Keys, a new tab, with

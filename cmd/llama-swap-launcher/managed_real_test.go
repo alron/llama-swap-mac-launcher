@@ -266,7 +266,7 @@ func TestManagedAuthFileReal(t *testing.T) {
 	t.Logf("llama-swap %s: mode %d", v, mode)
 	writeAuth := func(p prefs.Prefs, values map[string]string) {
 		t.Helper()
-		data, err := authFileData(p, values, mode)
+		data, err := authFileData(p, values, mode, n)
 		if err != nil {
 			t.Fatal(err)
 		}
