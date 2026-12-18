@@ -725,10 +725,12 @@ it keys both ways, and Start and Restart say so: move those keys to the API
 Keys tab. `auth:` hooks of your own do add to the app's `auth:` hooks, yours
 first.
 
-An authFile of your own (one your `auth:` hooks read) isn't checked before a
-restart: llama-swap's `-validate` doesn't read authFiles yet, through v282.
-A broken one lets the restart go ahead, and llama-swap then fails to start,
-and says why in its log. The app checks the file it writes itself.
+An authFile of your own (one your `auth:` hooks read) is checked before a
+restart from llama-swap v285, whose `-validate` reads authFiles: a broken one
+is reported and the running llama-swap left alone, as for a broken config.
+Up to v284 it isn't: a broken one lets the restart go ahead, and llama-swap
+then fails to start, and says why in its log. The app checks the file it
+writes itself, with any version.
 
 ![Settings, API Keys tab: the keys, each with its access, Require these keys in llama-swap, the key the app uses, and what the selected key may use](docs/images/settings-keys.png)
 

@@ -139,3 +139,46 @@ func TestUpdateConfigFilesReal(t *testing.T) {
 		t.Errorf("llama-swap was restarted: %+v, pid was %d", st, pid)
 	}
 }
+
+// TestValidateAuthFileReal checks the authFile the app stages for
+// -validate against an actual llama-swap (LLAMA_SWAP_BIN): from llama-swap's
+// pull request #1453 (v285) its -validate reads the file, so a broken one
+// is caught before a restart, named by its real path, and the real file is
+// never written. A llama-swap before it passes the broken file, and the
+// test says so and stops.
+func TestValidateAuthFileReal(t *testing.T) {
+	bin := os.Getenv("LLAMA_SWAP_BIN")
+	if bin == "" {
+		t.Skip("set LLAMA_SWAP_BIN to run against a real llama-swap")
+	}
+	root := t.TempDir()
+	config := filepath.Join(root, "config.yaml")
+	os.WriteFile(config, []byte("models:\n  m:\n    cmd: /bin/sleep 600 ${PORT}\n"), 0o600)
+	dir := filepath.Join(root, "llama-swap.d")
+	os.Mkdir(dir, 0o700)
+	auth := filepath.Join(root, "Application Support", "auth.yaml") // a space, as the real path has
+	spec := Spec{
+		Binary:    bin,
+		Args:      []string{"-config", config, "-config-dir", dir},
+		Dir:       root,
+		ConfigDir: dir,
+		ConfigFiles: map[string][]byte{"api-keys.yaml": []byte(header +
+			"auth:\n  - use: authFile\n    settings:\n      path: \"" + auth + "\"\n")},
+		AuthFile: AuthFile{Path: auth, InUse: true},
+	}
+	spec.AuthFile.Data = []byte(header + "keys:\n  - name: K\n    key: \"sk-test-key-1234\"\n    grants:\n      - nonsense\n")
+	err := Validate(spec)
+	if err == nil {
+		t.Skip("this llama-swap's -validate doesn't read authFiles (it does from v285, llama-swap's pull request #1453)")
+	}
+	if msg := err.Error(); !strings.Contains(msg, "building auth hooks") || !strings.Contains(msg, auth) || strings.Contains(msg, os.TempDir()+"llama-swap-config-") {
+		t.Errorf("want llama-swap's refusal naming %s: %v", auth, err)
+	}
+	if _, err := os.Stat(auth); !os.IsNotExist(err) {
+		t.Error("the real authFile was written before the check passed")
+	}
+	spec.AuthFile.Data = []byte(header + "keys:\n  - name: K\n    key: \"sk-test-key-1234\"\n    grants:\n      - operator\n")
+	if err := Validate(spec); err != nil {
+		t.Errorf("a good authFile: %v", err)
+	}
+}
