@@ -46,8 +46,12 @@ func newTestSupervisor(t *testing.T, policy Policy) (*Supervisor, *syncBuffer) {
 	return s, log
 }
 
+// shSpec is a stand-in llama-swap running script. Run with -validate, as
+// a restart after a crash does first, it passes the config: "sh -c script
+// a b" gives the script $0 = a and $@ = b, with -validate last, after any
+// -config-dir Validate adds.
 func shSpec(script string) Spec {
-	return Spec{Binary: "/bin/sh", Args: []string{"-c", script}}
+	return Spec{Binary: "/bin/sh", Args: []string{"-c", `for a in "$0" "$@"; do [ "$a" = -validate ] && exit 0; done; ` + script}}
 }
 
 func waitFor(t *testing.T, what string, cond func() bool) {
@@ -259,4 +263,26 @@ func TestStoppingDuringCleanup(t *testing.T) {
 		return st.State == Stopping && strings.Contains(st.Message, "left running")
 	})
 	waitFor(t, "the restart to be scheduled", func() bool { return s.Status().State == Waiting })
+}
+
+// A restart after a crash checks the config first, and a config the binary
+// now refuses (after an upgrade, say) stops it at once, saying why, rather
+// than restarting into the same failure until the crash cap.
+func TestCrashRestartValidatesFirst(t *testing.T) {
+	policy := Policy{Backoff: 10 * time.Millisecond, MaxBackoff: 20 * time.Millisecond, MaxCrashes: 5, Window: time.Minute, StableAfter: time.Hour}
+	s, log := newTestSupervisor(t, policy)
+	spec := Spec{Binary: "/bin/sh", Args: []string{"-c", `if [ "$0" = -validate ]; then
+	echo 'config validation failed: grant "root" was removed' >&2; exit 1
+fi
+exit 3`}}
+	if err := s.Start(spec); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "Failed", func() bool { return s.Status().State == Failed })
+	if n := strings.Count(log.String(), "started llama-swap"); n != 1 {
+		t.Errorf("started %d times, want 1: the restart should have stopped at the check", n)
+	}
+	if msg := s.Status().Message; !strings.Contains(msg, `grant "root" was removed`) || !strings.Contains(msg, "won't be restarted") {
+		t.Errorf("message %q doesn't say why", msg)
+	}
 }

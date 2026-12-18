@@ -15,6 +15,11 @@ not published; they're listed for people who had them.
   version, tries again, and logs it when it can't tell; then it asks the
   running llama-swap, so About, Settings and `llsl status` have it, and the
   log says when a restart would give the keys their limits.
+- **After llama-swap exits unexpectedly, the app checks its config before
+  restarting it,** as it already did for every start of its own. After an
+  upgrade, a llama-swap can refuse the config it ran with; the app now
+  stops at once and says why, rather than restarting into the same
+  failure until it gives up.
 
 ## 0.3.9 (2026-12-17)
 

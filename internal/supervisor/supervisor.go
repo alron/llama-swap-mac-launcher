@@ -508,13 +508,31 @@ func (s *Supervisor) wait(r *run) {
 	s.timer = time.AfterFunc(delay, s.restartAfterCrash)
 }
 
+// restartAfterCrash checks the config first, as every start the app makes
+// does: after an upgrade the binary may refuse the config it ran with (as
+// llama-swap after v284 refused the root grant), and every restart would
+// fail the same way until the crash cap, so it stops at once, saying why.
+// -validate runs without mu, so the status stays readable meanwhile; ops
+// keeps Start, Stop and Restart out until it's done.
 func (s *Supervisor) restartAfterCrash() {
 	s.ops.Lock()
 	defer s.ops.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.timer = nil
-	if s.want && s.run == nil {
+	if !s.want || s.run != nil {
+		s.mu.Unlock()
+		return
+	}
+	spec := s.spec
+	s.mu.Unlock()
+	err := Validate(spec)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case !s.want || s.run != nil:
+	case err != nil:
+		_ = s.fail(fmt.Errorf("llama-swap exited, and won't be restarted: %w", err)) // fail records it in the status
+	default:
 		_ = s.launch() // failures are recorded in the status
 	}
 }
