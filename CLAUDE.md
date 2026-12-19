@@ -33,8 +33,8 @@ Each change to `llsl` or the preferences also needs `README.md` updated.
 
 The open items (2026-12-17, after 0.3.9; item 53, browser login through a form, was done by llama-swap v281 itself):
 - **Next:** 95 (HTTPS with a certificate the app makes: a local CA, name-constrained to local names, its key in the Secure Enclave; and keeping certificates current). Its two checks are done (2026-12-12): an Enclave key with only `PrivateKeyUsage`, `AfterFirstUnlockThisDeviceOnly`, signs with the screen locked and no prompt; and macOS's trust evaluation enforces the CA's name constraints as Go does.
-- **Waiting for llama-swap v285:** 97 (UI sessions: lifetime, a secret that survives restarts), merged there as the maintainer's #1506 (2026-12-19).
-- **Blocked:** 93 (keys for model servers, `proxyApiKey`), on a llama-swap release that has the maintainer's branch for it; item 47 waits on it and 97.
+- **Also for 0.3.10** (the maintainer, 2026-12-19): 97 (UI sessions: lifetime, a secret that survives restarts), merged into llama-swap as the maintainer's #1506, for v285; built against v285 once it's out.
+- **Blocked:** 93 (keys for model servers, `proxyApiKey`), proposed in llama-swap's issue #1520, which may make v285; item 47, and so 0.4, waits on it and 97.
 - **0.4:** 47 (models, with the app's presets in place of macros, and routing, managed by the app).
 - **Not decided:** 94 (llama-swap v276's peer catalogs, which overlap the Peers tab's Fetch Models).
 - **Later:** 37 (Tailcat).
