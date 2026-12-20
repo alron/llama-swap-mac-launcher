@@ -62,6 +62,7 @@ type PreferencesForm struct {
 	// The status line under them comes from the describer
 	// (SetHTTPSDescriber), as they change.
 	HTTPS            bool   `json:"https"`
+	HTTPSMadeByApp   bool   `json:"httpsMadeByApp"` // the certificate the app makes (TODO item 95)
 	HTTPSCertificate string `json:"httpsCertificate"`
 	HTTPSKey         string `json:"httpsKey"`
 	HTTPSLinkHost    string `json:"httpsLinkHost"`

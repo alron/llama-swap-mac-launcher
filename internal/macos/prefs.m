@@ -14,6 +14,7 @@
 #include "common.h"
 #include "dialogs.h"
 #include "prefs.h"
+#include "trust.h"
 
 // tableCell is a table cell for field, centred in its row (TODO item 58): a
 // bare field would be stretched to the row's height, and draws its text at
@@ -511,6 +512,15 @@ static NSString *newSessionSecret(void) {
 @property(strong) NSButton *httpsChooseKey;
 @property(strong) NSTextField *httpsLink;
 @property(strong) NSTextField *httpsStatus;
+// The certificate the app makes (TODO item 95, beta): the menu choosing it
+// over the files, Export and Trust on This Mac (shown for it alone), and
+// its authority's file and trust, from Go's report.
+@property(strong) NSPopUpButton *httpsSource;
+@property(strong) NSView *httpsAuthorityRow;
+@property(strong) NSButton *httpsExport;
+@property(strong) NSButton *httpsTrust;
+@property(copy) NSString *authorityPath;
+@property BOOL authorityTrusted;
 // The config folder: the menu, the field, and the user's own folder, kept
 // while the field shows the app's managed one.
 @property(strong) NSPopUpButton *dirMode;
@@ -689,8 +699,10 @@ static NSString *string(NSDictionary *d, NSString *key); // below, with the othe
 // and the status line and the address's placeholder follow.
 - (void)httpsChanged {
 	BOOL on = self.httpsBox.state == NSControlStateValueOn;
+	BOOL made = self.httpsSource.selectedTag == 1;
 	NSDictionary *query = @{
 		@"on" : on ? @YES : @NO,
+		@"madeByApp" : made ? @YES : @NO,
 		@"certificate" : self.httpsCert.stringValue,
 		@"key" : self.httpsKey.stringValue,
 		@"linkHost" : self.httpsLink.stringValue,
@@ -705,9 +717,16 @@ static NSString *string(NSDictionary *d, NSString *key); // below, with the othe
 		return;
 	}
 	self.httpsBox.enabled = [r[@"usable"] boolValue] || on;
-	for (NSControl *c in @[ self.httpsCert, self.httpsKey, self.httpsChooseCert, self.httpsChooseKey, self.httpsLink ]) {
-		c.enabled = on;
+	self.httpsSource.enabled = self.httpsBox.enabled;
+	for (NSControl *c in @[ self.httpsCert, self.httpsKey, self.httpsChooseCert, self.httpsChooseKey ]) {
+		c.enabled = on && !made; // the made certificate's files are the app's
 	}
+	self.httpsLink.enabled = on;
+	self.authorityPath = string(r, @"authority");
+	self.authorityTrusted = [r[@"trusted"] boolValue];
+	self.httpsAuthorityRow.hidden = !made;
+	self.httpsExport.enabled = self.httpsTrust.enabled = self.authorityPath.length > 0;
+	self.httpsTrust.title = self.authorityTrusted ? @"Stop Trusting on This Mac…" : @"Trust on This Mac…";
 	self.httpsLink.placeholderString = string(r, @"placeholder");
 	self.httpsStatus.stringValue = string(r, @"status");
 	self.httpsStatus.textColor = [r[@"problem"] boolValue] ? NSColor.systemRedColor : NSColor.secondaryLabelColor;
@@ -717,6 +736,55 @@ static NSString *string(NSDictionary *d, NSString *key); // below, with the othe
 	[self choose:@"Choose the certificate (PEM, best the bundle with its chain)" into:self.httpsCert startingIn:NSHomeDirectory()];
 	[self httpsChanged];
 }
+// exportAuthority saves a copy of the authority's certificate where the
+// user chooses, for other Macs, iPhones and browsers to trust. It's
+// public: it holds no key.
+- (void)exportAuthority:(id)sender {
+	NSString *from = self.authorityPath;
+	if (from.length == 0) {
+		return;
+	}
+	char *to = lsl_save_file("Save the app's local authority's certificate, for other devices and browsers to trust",
+	                         NSHomeDirectory().UTF8String, "Llama Swap Launcher local authority.pem");
+	if (to == NULL) {
+		return;
+	}
+	NSString *dest = [NSString stringWithUTF8String:to];
+	free(to);
+	NSError *err = nil;
+	[NSFileManager.defaultManager removeItemAtPath:dest error:nil]; // the panel asked before replacing it
+	if (![NSFileManager.defaultManager copyItemAtPath:from toPath:dest error:&err]) {
+		lsl_alert("Couldn't save the certificate", err.localizedDescription.UTF8String, NULL);
+	}
+}
+
+// trustAuthority trusts the authority on this Mac, or stops trusting it
+// (trust.m). macOS asks for the password meanwhile, so it runs off the
+// main thread, and the section is brought up to date through the run loop,
+// whose common modes include the dialog's.
+- (void)trustAuthority:(id)sender {
+	NSString *path = self.authorityPath;
+	BOOL trust = !self.authorityTrusted;
+	self.httpsTrust.enabled = NO;
+	__weak LSLPrefsController *weak = self;
+	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+		char *err = lsl_trust_authority(path.UTF8String, trust);
+		NSString *problem = err ? [NSString stringWithUTF8String:err] : nil;
+		free(err);
+		CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
+			[weak httpsChanged];
+			if (problem.length > 0) {
+				lsl_alert(trust ? "Couldn't trust the authority" : "Couldn't stop trusting the authority", problem.UTF8String, NULL);
+			}
+		});
+		CFRunLoopWakeUp(CFRunLoopGetMain());
+	});
+}
+
+- (void)httpsSourceChanged:(id)sender {
+	[self httpsChanged];
+}
+
 - (void)chooseKey:(id)sender {
 	[self choose:@"Choose the certificate's private key (PEM)" into:self.httpsKey startingIn:NSHomeDirectory()];
 	[self httpsChanged];
@@ -2504,6 +2572,30 @@ char *lsl_preferences(const char *json, int *result) {
 		c.httpsBox = checkbox(@"Serve llama-swap over HTTPS", in[@"https"]);
 		c.httpsBox.target = c;
 		c.httpsBox.action = @selector(httpsToggled:);
+		// Whose certificate (TODO item 95; beta, the maintainer: it rests on
+		// mechanics that are new).
+		c.httpsSource = [[NSPopUpButton alloc] init];
+		[c.httpsSource addItemWithTitle:@"Your own certificate"];
+		c.httpsSource.lastItem.tag = 0;
+		[c.httpsSource addItemWithTitle:@"Made by the app (beta)"];
+		c.httpsSource.lastItem.tag = 1;
+		[c.httpsSource selectItemWithTag:[in[@"httpsMadeByApp"] boolValue] ? 1 : 0];
+		c.httpsSource.target = c;
+		c.httpsSource.action = @selector(httpsSourceChanged:);
+		explain(@"Your own certificate: files from an authority, for this Mac's name on your network. Made by the app (beta): "
+		        @"one for this Mac's local names (localhost and its name.local), from a local authority of the app's whose key "
+		        @"stays in this Mac's Secure Enclave, renewed about every two months, with a restart of llama-swap while "
+		        @"nothing is loaded.",
+		        @[ c.httpsSource ]);
+		c.httpsExport = [NSButton buttonWithTitle:@"Export Authority Certificate…" target:c action:@selector(exportAuthority:)];
+		c.httpsTrust = [NSButton buttonWithTitle:@"Stop Trusting on This Mac…" target:c action:@selector(trustAuthority:)];
+		explain(@"Saves the app's local authority's certificate, for other Macs, iPhones and browsers to trust, so they accept "
+		        @"llama-swap's certificate. It's public: it holds no key. llsl ca prints it too.",
+		        @[ c.httpsExport ]);
+		explain(@"Adds the authority to your login keychain, trusted for websites, so browsers on this Mac accept llama-swap's "
+		        @"certificate. macOS asks for your password. Its own limits keep it to this Mac's local names.",
+		        @[ c.httpsTrust ]);
+		c.httpsAuthorityRow = row(@[ c.httpsExport, c.httpsTrust ]);
 		c.httpsCert = field(string(in, @"httpsCertificate"), @"", 340);
 		c.httpsKey = field(string(in, @"httpsKey"), @"", 340);
 		c.httpsLink = field(string(in, @"httpsLinkHost"), @"", 340);
@@ -2532,9 +2624,9 @@ char *lsl_preferences(const char *json, int *result) {
 		hugLabels(httpsFiles);
 		// The longest it's likely to be, for sizing the tab; httpsChanged sets
 		// the real one.
-		c.httpsStatus = hint(@"*.example.com, example.com, from Example Authority, valid until 17 May 2027.\n"
-		                     @"Open llama-swap UI: https://llama.example.com:8443/ui\n"
-		                     @"The file has the certificate alone, without Example Authority's intermediate certificates.");
+		c.httpsStatus = hint(@"localhost, a-long-mac-name.local, 127.0.0.1, ::1, until 17 September 2027, renewed 30 days before.\n"
+		                     @"This Mac doesn't trust its authority yet, so its browsers warn: Trust on This Mac.\n"
+		                     @"Open llama-swap UI: https://a-long-mac-name.local:8443/ui");
 		c.httpsStatus.preferredMaxLayoutWidth = 540;
 
 		NSStackView *security = column(@[
@@ -2547,9 +2639,10 @@ char *lsl_preferences(const char *json, int *result) {
 			cacheRow,
 			c.corsHint,
 			httpsTitle,
-			c.httpsBox,
+			row(@[ c.httpsBox, c.httpsSource ]),
 			httpsFiles,
 			c.httpsStatus,
+			c.httpsAuthorityRow,
 		]);
 		[security setCustomSpacing:12 afterView:pagesWarning];
 		[security setCustomSpacing:12 afterView:originsArea];
@@ -2738,6 +2831,7 @@ char *lsl_preferences(const char *json, int *result) {
 			@"corsAllowPrivateNetwork" : c.corsPrivate.state == NSControlStateValueOn ? @YES : @NO,
 			@"corsMaxAge" : c.corsMaxAge.stringValue,
 			@"https" : c.httpsBox.state == NSControlStateValueOn ? @YES : @NO,
+			@"httpsMadeByApp" : c.httpsSource.selectedTag == 1 ? @YES : @NO,
 			@"httpsCertificate" : c.httpsCert.stringValue,
 			@"httpsKey" : c.httpsKey.stringValue,
 			@"httpsLinkHost" : c.httpsLink.stringValue,

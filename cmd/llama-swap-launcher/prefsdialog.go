@@ -275,7 +275,8 @@ func restartNeeded(old, p prefs.Prefs) bool {
 		!maps.Equal(old.Env, p.Env) ||
 		// HTTPS's files are read only at start (TODO item 35); the address
 		// for links isn't llama-swap's.
-		old.HTTPS.On != p.HTTPS.On || (p.HTTPS.On && (old.CertificatePath() != p.CertificatePath() || old.KeyPath() != p.KeyPath()))
+		old.HTTPS.On != p.HTTPS.On || (p.HTTPS.On && (old.HTTPS.MadeByApp != p.HTTPS.MadeByApp ||
+		(!p.HTTPS.MadeByApp && (old.CertificatePath() != p.CertificatePath() || old.KeyPath() != p.KeyPath()))))
 }
 
 // managedFilesChanged reports whether the files the app writes in its
@@ -397,6 +398,7 @@ func formFrom(p prefs.Prefs, secrets map[string]string) macos.PreferencesForm {
 		CORSAllowPrivateNetwork:   p.CORS.AllowPrivateNetwork,
 		CORSMaxAge:                shownTimeout(p.CORS.MaxAge, prefs.DefaultCORSMaxAge),
 		HTTPS:                     p.HTTPS.On,
+		HTTPSMadeByApp:            p.HTTPS.MadeByApp,
 		HTTPSCertificate:          prefs.AbbreviateHome(p.HTTPS.Certificate),
 		HTTPSKey:                  prefs.AbbreviateHome(p.HTTPS.Key),
 		HTTPSLinkHost:             p.HTTPS.LinkHost,

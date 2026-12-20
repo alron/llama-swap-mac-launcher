@@ -388,6 +388,10 @@ func (p Prefs) ManagesCORS() bool {
 // here: they may be on a disk that isn't mounted yet.
 type HTTPS struct {
 	On bool `json:"on"`
+	// MadeByApp serves a certificate the app makes, from its own local
+	// authority (TODO item 95), in place of Certificate and Key, which are
+	// kept for switching back. Only written when on.
+	MadeByApp bool `json:"madeByApp,omitempty"`
 	// Certificate is the PEM file with the certificate, best followed by
 	// its authority's intermediates (a bundle); Key, its private key's.
 	// Shown and saved with "~/".
@@ -402,10 +406,17 @@ type HTTPS struct {
 func (p Prefs) CertificatePath() string { return ExpandHome(p.HTTPS.Certificate) }
 func (p Prefs) KeyPath() string         { return ExpandHome(p.HTTPS.Key) }
 
+// Wildcard reports whether listen's host is every interface: empty,
+// 0.0.0.0 or ::.
+func Wildcard(listen string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	return err == nil && (host == "" || host == "0.0.0.0" || host == "::")
+}
+
 // LoopbackOnly reports whether listen, a host and port, is reachable from
 // this Mac only: a certificate from a public authority can't name such an
-// address, so HTTPS isn't offered there until the app makes self-signed
-// ones (TODO item 35). An empty host is every interface, as for llama-swap.
+// address, so HTTPS there needs one the app makes (TODO items 35, 95). An
+// empty host is every interface, as for llama-swap.
 func LoopbackOnly(listen string) bool {
 	host, _, err := net.SplitHostPort(listen)
 	if err != nil {
@@ -425,6 +436,17 @@ func (p Prefs) checkHTTPS() error {
 			"with no scheme, port or path", h.LinkHost)
 	}
 	if !h.On {
+		return nil
+	}
+	if h.MadeByApp {
+		// Its names are this Mac's own (localca.Names): reached on
+		// 127.0.0.1, or by name.local on every interface, never by a
+		// network address.
+		if !LoopbackOnly(p.ListenAddr()) && !Wildcard(p.ListenAddr()) {
+			host, _, _ := net.SplitHostPort(p.ListenAddr())
+			return fmt.Errorf("https: a certificate the app makes names this Mac's local names, not %s. Listen on 127.0.0.1, "+
+				"or on 0.0.0.0 to be reached as this Mac's name.local (the General tab)", host)
+		}
 		return nil
 	}
 	switch {

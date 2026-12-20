@@ -257,8 +257,8 @@ func (a *app) diagnosticSummary(p prefs.Prefs, secrets map[string]string) string
 		line("Extra arguments", "%s", strings.Join(p.Args, " "))
 	}
 	line("Listen", "%s", p.ListenAddr())
-	line("HTTPS", "%s", describeHTTPSForDiagnostics(p, st))         // TODO item 35
-	line("Browser sign-in", "%s", describeSessionForDiagnostics(p)) // TODO item 97
+	line("HTTPS", "%s", describeHTTPSForDiagnostics(p, st, a.certStore())) // TODO items 35, 95
+	line("Browser sign-in", "%s", describeSessionForDiagnostics(p))        // TODO item 97
 	launcher, output := a.logs.paths()
 	line("Logs", "launcher %s; llama-swap's output %s", launcher, describeOutput(p.LogMode(), output))
 	line("Launch at login", "%v", macos.LoginItem() == macos.LoginItemEnabled)

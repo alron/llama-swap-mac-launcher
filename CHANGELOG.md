@@ -5,6 +5,20 @@ not published; they're listed for people who had them.
 
 ## Unreleased
 
+- **HTTPS with a certificate the app makes (beta).** On the Security tab,
+  **Made by the app (beta)** serves llama-swap over HTTPS with a certificate
+  for this Mac's own names (`localhost`, `127.0.0.1`, `::1` and its
+  `name.local`), so HTTPS on `127.0.0.1` works too. The app signs it with a
+  certificate authority of its own, whose key is made in this Mac's Secure
+  Enclave and never leaves it, and which is limited to those local names. The
+  certificate lasts 90 days; the app makes the next one a month early, and
+  restarts llama-swap to use it while nothing is loaded. **Trust on This
+  Mac…** trusts the authority here, and **Export Authority Certificate…** or
+  `llsl ca` gives it to other devices. Beta: it rests on parts that are new.
+- **Your own certificate's renewal is noticed:** when its files change, a
+  notification offers to restart llama-swap, which reads them only when it
+  starts; and as the certificate llama-swap serves nears its end,
+  notifications say so, 14, 7, 3 and 1 days before.
 - **A Sign-In tab, for how long browsers stay signed in to llama-swap's
   web UI** (llama-swap v285 or later, with **Config folder: Managed by the
   app**): signed out after a time unused (llama-swap's default is 7 days)

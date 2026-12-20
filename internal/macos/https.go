@@ -19,7 +19,10 @@ import (
 // HTTPSQuery is the HTTPS section's fields as they stand, with the General
 // tab's address and port.
 type HTTPSQuery struct {
-	On          bool   `json:"on"`
+	On bool `json:"on"`
+	// MadeByApp is the certificate the app makes (TODO item 95), in place
+	// of the files.
+	MadeByApp   bool   `json:"madeByApp"`
 	Certificate string `json:"certificate"`
 	Key         string `json:"key"`
 	LinkHost    string `json:"linkHost"`
@@ -35,6 +38,11 @@ type HTTPSReport struct {
 	Placeholder string `json:"placeholder"`
 	Status      string `json:"status"`
 	Problem     bool   `json:"problem"`
+	// For the certificate the app makes: its authority's certificate file,
+	// once there is one, for Export and Trust on This Mac, and whether this
+	// Mac trusts it.
+	Authority string `json:"authority"`
+	Trusted   bool   `json:"trusted"`
 }
 
 var (

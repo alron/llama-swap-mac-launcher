@@ -519,3 +519,32 @@ func TestAPIKeyAccess(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// The certificate the app makes (TODO item 95) needs no files, and names
+// this Mac's local names: llama-swap may listen on 127.0.0.1, or on every
+// interface (reached as name.local), not on one network address.
+func TestMadeCertificateListen(t *testing.T) {
+	for listen, ok := range map[string]bool{
+		"127.0.0.1:8443": true, "[::1]:8443": true, "localhost:8443": true,
+		"0.0.0.0:8443": true, ":8443": true, "[::]:8443": true,
+		"192.168.1.20:8443": false,
+	} {
+		p := Prefs{Listen: listen, HTTPS: HTTPS{On: true, MadeByApp: true}}
+		if err := p.Validate(); (err == nil) != ok {
+			t.Errorf("%s: %v, want ok %v", listen, err, ok)
+		}
+	}
+	// The user's own files still can't name 127.0.0.1.
+	if err := (Prefs{Listen: "127.0.0.1:8443", HTTPS: HTTPS{On: true, Certificate: "/c.crt", Key: "/c.key"}}).Validate(); err == nil {
+		t.Error("own files on 127.0.0.1: allowed")
+	}
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	p := Defaults()
+	p.HTTPS = HTTPS{On: true, MadeByApp: true}
+	if err := p.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Load(path); err != nil || !got.HTTPS.MadeByApp {
+		t.Errorf("loaded %+v, %v", got.HTTPS, err)
+	}
+}

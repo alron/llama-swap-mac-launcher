@@ -294,3 +294,34 @@ func TestGPUMemoryLine(t *testing.T) {
 		}
 	}
 }
+
+// llsl ca prints the local authority's certificate from the app's folder
+// (TODO item 95), or says there's none yet; it needs no app running.
+func TestCA(t *testing.T) {
+	dir := t.TempDir()
+	var out, errOut bytes.Buffer
+	c := &cli{paths: paths.Paths{SupportDir: dir}, stdout: &out, stderr: &errOut}
+	if got := c.ca(nil); got != exitFailed || !strings.Contains(errOut.String(), "hasn't made a certificate authority yet") {
+		t.Errorf("none yet: exit %d, %q", got, errOut.String())
+	}
+	pemData := "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+	os.MkdirAll(filepath.Join(dir, "certificate"), 0o700)
+	os.WriteFile(filepath.Join(dir, "certificate", "authority.pem"), []byte(pemData), 0o644)
+	out.Reset()
+	if got := c.ca(nil); got != exitOK || out.String() != pemData {
+		t.Errorf("exit %d, printed %q", got, out.String())
+	}
+	if got := c.ca([]string{"extra"}); got != exitUsage {
+		t.Errorf("an argument: exit %d", got)
+	}
+}
+
+func TestPrintStatusMadeCertificate(t *testing.T) {
+	var out bytes.Buffer
+	printStatus(&out, &control.Status{State: "ready", Pid: 7, Listen: "127.0.0.1:8443",
+		HTTPS: &control.HTTPS{Names: []string{"localhost", "127.0.0.1"}, URL: "https://localhost:8443", MadeByApp: true,
+			Expires: time.Date(2027, 3, 19, 12, 0, 0, 0, time.UTC)}})
+	if !strings.Contains(out.String(), "made by the app (llsl ca prints its authority)") {
+		t.Errorf("got:\n%s", out.String())
+	}
+}

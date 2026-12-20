@@ -224,6 +224,7 @@ llsl pause   [-force]                        pause inference: unload every local
 llsl resume                                  let requests through again
 llsl logs    [-n N] [-f] [-launcher]         the end of llama-swap's log, or follow it
 llsl check-update [-json]                    ask GitHub, through the app, for a newer release
+llsl ca                                      the app's local authority's certificate (beta), for trusting it
 ```
 
 `llsl` never starts llama-swap itself. It asks the app to. If the app isn't
@@ -295,6 +296,13 @@ Flags can be written with one dash or two.
   of the app is out (see [Updates](#updates)). It exits 9 if one is, 0 if
   not, 1 if the check failed, and 3 if the app isn't running: it never
   launches the app. `-json` gives what it found under `update`.
+- **`ca`** prints the certificate of the app's local authority, in PEM, for
+  other devices and browsers to trust when llama-swap serves the certificate
+  the app makes (beta; see [HTTPS](#a-certificate-the-app-makes-beta)):
+  `llsl ca > llama-swap-authority.pem`. It reads the app's file, so it works
+  while the app isn't running, and exits 1 if the app hasn't made one yet.
+  `status` says `made by the app` on its `https` line, and `-json` gives
+  `madeByApp` under `https`.
 
 On failure, `llsl` prints the reason on stderr. For exit codes 1, 5, 6 and 8
 it also prints llama-swap's last lines of output (up to 20), which the app
@@ -500,7 +508,7 @@ misspelling, is reported as an error rather than ignored.
 | `watchConfig` | `false` | Pass `-watch-config`, so llama-swap reloads its config when the file, or the config folder, changes. It checks every 2 seconds. A reload unloads every model, and cuts off any request in progress (checked with llama-swap v266). |
 | `configDirMode` | `"off"` | Whether llama-swap also reads a folder of config files (`-config-dir`): `"off"`, `"own"` (`configDir`) or `"managed"` (the app's own folder). See [Config folder](#config-folder). |
 | `configDir` | `""` | Your own config folder, with `"own"`. The app never writes there. |
-| `https` | not set | llama-swap serving HTTPS (see [HTTPS](#https)): `on`, `certificate` and `key` (PEM files), and optionally `linkHost`, the name for links. With `on`, `listen` must be beyond this Mac (not `127.0.0.1`, `::1` or `localhost`), or the file doesn't load. Only written once something's set. |
+| `https` | not set | llama-swap serving HTTPS (see [HTTPS](#https)): `on`, `certificate` and `key` (PEM files), optionally `linkHost`, the name for links, and `madeByApp`, for the certificate the app makes (beta; written only when `true`). With `on` and your own files, `listen` must be beyond this Mac (not `127.0.0.1`, `::1` or `localhost`); with `madeByApp`, it must be on this Mac only or on every interface, not one network address; otherwise the file doesn't load. Only written once something's set. |
 | `manageApiKeys` | `false` | With the managed folder, give llama-swap the API keys, so it requires them: as its `apiKeys`, or from llama-swap v282 (v281 with a key limited) as `auth:` hooks with the keys in `auth.yaml`. See [API keys](#api-keys). |
 | `peers` | `[]` | The peers the app manages, each with `name`, `url`, `keyVariable` (a secret variable, or `""`), `models` (from those it lists), `customModels` (added with **Add**; only written when there are some), optionally `timeouts` (`responseHeader`, `connect`, `keepalive`, in seconds, as llama-swap names them), and `"disabled": true` for one that's turned off. Used with the managed folder; see [Peers](#peers). |
 | `cors` | off | Which web pages may use llama-swap: `restrict`, `allowedOrigins`, `allowCredentials`, `allowPrivateNetwork` and `maxAge`, as llama-swap's `security.cors` names them. Used with the managed folder; see [Web pages](#web-pages). |
@@ -670,14 +678,17 @@ loading, and Start and Restart say so. Set each in one place.
 ### HTTPS
 
 llama-swap can serve HTTPS instead of HTTP, with a certificate and key you
-have, such as one from a public authority for a name on your network. The
-**Security** tab's **HTTPS** section sets it up, in any config-folder mode:
+have, such as one from a public authority for a name on your network, or
+with one the app makes (beta; see below). The **Security** tab's **HTTPS**
+section sets it up, in any config-folder mode:
 
-- **Serve llama-swap over HTTPS**, only while llama-swap listens beyond this
-  Mac (**Listen on** `0.0.0.0`, or one of this Mac's addresses, on the
-  General tab): a certificate can't name `127.0.0.1`. Ticking it changes the
-  port from 8080 to 8443, llama-swap's own default for HTTPS, and unticking
-  changes it back; any other port is left alone.
+- **Serve llama-swap over HTTPS**, with your own certificate only while
+  llama-swap listens beyond this Mac (**Listen on** `0.0.0.0`, or one of
+  this Mac's addresses, on the General tab): a certificate from an authority
+  can't name `127.0.0.1`. Ticking it changes the port from 8080 to 8443,
+  llama-swap's own default for HTTPS, and unticking changes it back; any
+  other port is left alone. The menu beside it chooses **Your own
+  certificate**, the files below, or **Made by the app (beta)**.
 - **Certificate:** a PEM file, best the bundle: your certificate followed by
   its authority's intermediates. A file with the certificate alone works in
   browsers that already have the intermediates, and fails in the rest.
@@ -692,8 +703,11 @@ Under them, the app says what it read: the certificate's names, who issued
 it, when it expires, and the address Open llama-swap UI will use, with
 anything worth a second look. Save refuses a key that isn't the
 certificate's, an expired certificate, or files it can't read, so a bad pair
-never stops a running llama-swap. llama-swap reads the files when it starts:
-after renewing the certificate, restart it.
+never stops a running llama-swap. llama-swap reads the files when it starts,
+so a renewed certificate needs a restart: the app notices new files within
+an hour and says so in a notification, which offers the restart. As the
+certificate llama-swap is serving nears its end, notifications say so, 14,
+7, 3 and 1 days before.
 
 The app reaches llama-swap at its local address, and trusts exactly the
 certificate you chose, so its own checks work whatever names the
@@ -701,6 +715,54 @@ certificate has. Everything else that uses llama-swap needs `https://` and
 the certificate's name: browsers, scripts, and other llama-swaps that list
 this one as a peer (their peer's URL changes too). `llsl status` shows the
 address to use.
+
+#### A certificate the app makes (beta)
+
+With **Made by the app (beta)**, the app makes llama-swap's certificate
+itself, for this Mac's own names: `localhost`, `127.0.0.1`, `::1`, and its
+Bonjour name, `name.local` (System Settings → General → Sharing → Local
+hostname), which other devices on your network reach it by. So llama-swap
+can serve HTTPS on `127.0.0.1` too; it can listen on `127.0.0.1`, or on
+`0.0.0.0` to be reached as `name.local`, but not on one network address,
+which the certificate can't name. It's beta: it rests on parts that are new,
+and it hasn't yet run through many renewals.
+
+- **Its own authority.** The app signs the certificate with a certificate
+  authority of its own, made once per Mac and valid for 10 years. The
+  authority's private key is made in this Mac's Secure Enclave and never
+  leaves it, not even to the app, which only asks it to sign. The
+  authority's own certificate limits it to `localhost`, names ending in
+  `.local`, `127.0.0.0/8` and `::1`, and to websites: a device that trusts
+  it trusts it for those alone, so even its key couldn't vouch for any other
+  site. A build without the app's provisioning profile (built ad hoc, from
+  source) can't reach the Secure Enclave, and the choice says so.
+- **Short-lived, renewed by itself.** The certificate lasts 90 days, and the
+  app makes the next one 30 days before it ends, and when the Mac's name
+  changes. llama-swap reads its certificate only when it starts, so the app
+  restarts it to use the new one, once no request is in flight and no model
+  is loaded, so nothing is unloaded; failing such a moment, at the first
+  with no request in flight once a week is left. A notification says when
+  it has.
+- **Trusting it.** Devices trust the authority once, and every certificate
+  after that is accepted. **Trust on This Mac…** adds it to your login
+  keychain, trusted for websites, after macOS asks for your password (**Stop
+  Trusting on This Mac…** undoes it). For other devices, **Export Authority
+  Certificate…** saves it, or `llsl ca > llama-swap-authority.pem` prints
+  it. It's public: it holds no key.
+  - Another Mac: open the file, which adds it to Keychain Access, then
+    double-click it there and set **Trust → When using this certificate** to
+    **Always Trust**.
+  - An iPhone or iPad: send the file to it (AirDrop, say), install the
+    profile in Settings → General → VPN & Device Management, then turn it on
+    under Settings → General → About → Certificate Trust Settings.
+  - Firefox, which keeps its own store: Settings → Privacy & Security →
+    Certificates → View Certificates → Authorities → Import, with
+    **Trust this CA to identify websites**.
+  - Scripts: `curl --cacert llama-swap-authority.pem https://name.local:8443/health`,
+    or Python's `SSL_CERT_FILE`.
+- **A new authority.** The authority's key stays in this Mac's Secure
+  Enclave, so on another Mac, a restored backup included, the app makes a
+  new authority, which devices must trust instead, and says so in its log.
 
 ### API keys
 
@@ -1063,7 +1125,7 @@ Tweaks) does it for you, and again at every startup. Set it in whole GB.
 |---|---|
 | The launcher log | `~/Library/Logs/com.my-wang.llama-swap-launcher/launcher.log` by default; see [Logs](#logs). |
 | llama-swap's own log | `~/Library/Logs/com.my-wang.llama-swap-launcher/llama-swap.log` by default, when its output has a file of its own. |
-| Preferences, the managed config folder (`llama-swap.d`), the API keys' file (`auth.yaml`), control socket, pidfile, a kept pause (`paused`), the last update check | `~/Library/Application Support/com.my-wang.llama-swap-launcher/` |
+| Preferences, the managed config folder (`llama-swap.d`), the API keys' file (`auth.yaml`), the certificate the app makes and its authority's (`certificate/`), control socket, pidfile, a kept pause (`paused`), the last update check | `~/Library/Application Support/com.my-wang.llama-swap-launcher/` |
 | macOS's own preferences file for the app (the file chooser's size and last folder) | `~/Library/Preferences/com.my-wang.llama-swap-launcher.plist` |
 | The GPU memory limit's helper | Its limit in `/Library/Application Support/com.my-wang.llama-swap-launcher.wired-limit/`, its log in `/Library/Logs/com.my-wang.llama-swap-launcher.wired-limit.log`; root's (see [GPU memory](#gpu-memory)). |
 | API keys, secret variables and the browser sign-in secret | Your login keychain, as "Llama Swap Launcher: llama-swap API key LLSL_…", "Llama Swap Launcher: secret environment variable …" and "Llama Swap Launcher: browser sign-in secret" (Keychain Access can show and delete them). |

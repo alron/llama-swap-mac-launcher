@@ -302,6 +302,8 @@ func (a *app) watchNoticeClicks() {
 			if v, ok := update.ParseVersion(a.installedNewer()); ok {
 				go a.restartInto(v, true)
 			}
+		case r.ID == noticeCertChanged:
+			go a.confirmNewFiles()
 		case r.ID == noticeFailed:
 			if st := a.sup.Status(); st.State == supervisor.Failed {
 				go macos.AlertWithOutput(failureTitle(st), st.Message, a.recentOutput(10))
