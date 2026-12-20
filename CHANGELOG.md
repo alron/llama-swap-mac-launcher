@@ -5,6 +5,8 @@ not published; they're listed for people who had them.
 
 ## Unreleased
 
+- Tested with llama-swap v285, whose `-validate` now checks an authFile too,
+  so a broken one of your own is caught before a restart.
 - **Fixed: a limited API key could get everything** when the app couldn't
   read llama-swap's version as it started it, as after a reboot, when a
   first run can take longer than the app waited: it then gave llama-swap
