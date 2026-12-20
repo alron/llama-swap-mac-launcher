@@ -36,6 +36,12 @@ Items keep their numbers; a new one takes the next, from 98. When one is done, i
     - **Renewal, for both kinds** (the maintainer: self-signed certificates get the industry's ever-shorter lifetimes, "get ready to install new certs constantly"):
       - noticing the certificate's files change on disk and offering Restart, since llama-swap reads them only at start;
       - a notification before expiry.
+    - **Decided when building started** (the maintainer, 2026-12-19):
+      - **The leaf lasts 90 days, renewed with 30 left.** llama-swap v285 reads its certificate only at start (`ServeTLS` with the two files), so a renewal means restarting it, which unloads every loaded model: about one restart every two months.
+      - **The restart waits for a moment with no request in flight and no model loaded,** so nothing is unloaded; failing that, it comes at the first moment with no request in flight once 7 days are left. A notification says it happened.
+      - **No certificate reload in llama-swap, not now** (the maintainer: not for lack of wanting it): llama-swap's file watching suits one file, like the authFile, not a certificate and key that change together; that needs a triggered reload. The app restarts it for the time being.
+      - **Renewal for the user's own files is in 0.3.10 too:** noticing that they changed on disk, and a notification before they expire.
+      - **Proposed, unless the maintainer objects:** on the Security tab's HTTPS section, a menu, *Certificate: Made by the app / Your own files*, the made one showing its names and expiry with **Export Authority Certificate…** and **Trust on This Mac…** (the login keychain, behind macOS's password prompt); its names `localhost`, `127.0.0.1`, `::1` and this Mac's Bonjour `name.local`, a renamed Mac getting a new leaf; the authority valid 10 years; `llsl ca` printing the authority's certificate, read from its file, so it works while the app is down; HTTPS on `127.0.0.1` allowed with the made certificate; no keychain-key fallback, since every Apple Silicon Mac has a Secure Enclave; and builds without the provisioning profile (ad-hoc, CI), which can't reach the Enclave, greying the choice out.
     - **Pie in the sky:** Let's Encrypt. It needs a public DNS name. For a llama-swap on a LAN, only the DNS-01 challenge works, through a DNS provider's API.
 
 ## Blocked
