@@ -572,10 +572,12 @@ func prefsFrom(f macos.PreferencesForm) (prefs.Prefs, map[string]string, error) 
 }
 
 // sessionFrom reads the Sign-In tab (TODO item 97) into p.UISession, and
-// the secret into secrets while sign-ins are kept across restarts. A
-// lifetime left at llama-swap's default isn't set, so it isn't written
-// into its config. Unticking the box forgets the secret: secretVariables
-// no longer has it, so saveSecrets removes it from the keychain.
+// the secret into secrets. A lifetime left at llama-swap's default isn't
+// set, so it isn't written into its config. The secret is checked while
+// sign-ins are kept across restarts, which is when llama-swap uses it;
+// with the box unticked it's kept as it is (the maintainer, 2026-12-19),
+// so ticking it again brings back the same one, which other llama-swaps
+// may share. Only an empty field removes it from the keychain.
 func sessionFrom(f macos.PreferencesForm, secrets map[string]string) (prefs.UISession, error) {
 	s := prefs.UISession{KeepSignedIn: f.SessionKeep}
 	if v := f.SessionTTL; v != prefs.DefaultSessionTTL {
@@ -584,11 +586,13 @@ func sessionFrom(f macos.PreferencesForm, secrets map[string]string) (prefs.UISe
 	if v := f.SessionMaxLifetime; v != prefs.DefaultSessionMaxLifetime {
 		s.MaxLifetimeMinutes = &v
 	}
+	secret := strings.TrimSpace(f.SessionSecret)
 	if s.KeepSignedIn {
-		secret := strings.TrimSpace(f.SessionSecret)
 		if err := prefs.CheckSessionSecret(secret); err != nil {
 			return s, signInError{fmt.Errorf("sign-in: %w", err)}
 		}
+	}
+	if secret != "" {
 		secrets[prefs.SessionSecretVariable] = secret
 	}
 	return s, nil

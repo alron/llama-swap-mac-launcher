@@ -859,7 +859,9 @@ none, there's nothing to sign in to.
   browsers stay signed in. llama-swaps given the same secret take each
   other's sign-ins. **Generate** makes a new one, which signs every browser
   out once; **Show** and **Copy** work as they do for keys. Unticking it
-  forgets the secret.
+  keeps the secret in the keychain, unused, so ticking it again brings back
+  the same one; Keychain Access can delete it ("Llama Swap Launcher:
+  browser sign-in secret").
 
 The app writes these into llama-swap's `ui.session`, in `ui.yaml` in its
 config folder, each only when it isn't llama-swap's default. Your own

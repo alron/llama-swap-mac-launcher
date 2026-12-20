@@ -430,8 +430,8 @@ func TestHomePathsShownWithTilde(t *testing.T) {
 
 // The Sign-In tab shows llama-swap's defaults when nothing's set, and they
 // come back unset, so they aren't written into its config. Keeping
-// sign-ins needs a secret llama-swap takes; unticking it forgets the
-// secret.
+// sign-ins needs a secret llama-swap takes; unticking it keeps the secret,
+// for ticking it again, unchecked, since it isn't used.
 func TestSessionFromForm(t *testing.T) {
 	f := formFrom(prefs.Prefs{}, nil)
 	if f.SessionTTL != prefs.DefaultSessionTTL || f.SessionMaxLifetime != prefs.DefaultSessionMaxLifetime || f.SessionKeep {
@@ -453,8 +453,17 @@ func TestSessionFromForm(t *testing.T) {
 	}
 	f.SessionKeep = false
 	secrets = map[string]string{}
+	if _, err := sessionFrom(f, secrets); err != nil || secrets[prefs.SessionSecretVariable] != strings.Repeat("s", 32) {
+		t.Errorf("unticked: the secret wasn't kept: %v, %v", secrets, err)
+	}
+	f.SessionSecret = "short, unused"
+	if _, err := sessionFrom(f, secrets); err != nil {
+		t.Errorf("unticked, a secret llama-swap wouldn't take is checked: %v", err)
+	}
+	f.SessionSecret = ""
+	secrets = map[string]string{}
 	if _, err := sessionFrom(f, secrets); err != nil || len(secrets) != 0 {
-		t.Errorf("unticked: the secret is still there: %v, %v", secrets, err)
+		t.Errorf("an empty field: got %v, %v", secrets, err)
 	}
 	// A lifetime under the other's is the tab's error too.
 	f.SessionTTL, f.SessionMaxLifetime = 60, 30
