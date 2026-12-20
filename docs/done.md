@@ -1506,6 +1506,7 @@ For 0.3.10: HTTPS with a certificate the app makes, labelled beta, and keeping c
       - switching back to **Your own certificate** worked;
       - a deleted `certificate.pem` was made afresh when llama-swap was restarted.
       - **Not tried by hand:** the hourly renewal and its restart, which the tests cover, and which the first real renewal, about 60 days on, will show (item 98).
+      - **Then, with 0.3.10 released** (2026-12-19 and 20): the LAN peer switched to it, through Homebrew, and its authority trusted for SSL alone on the development Mac; that Mac's llama-swap, upgraded too, reached the peer at its `name.local`, so llama-swap's own peer connections take macOS's trust settings, as Go's verifier on macOS asks the system's, with nothing to set in llama-swap.
       - **Asked and answered** (the maintainer: could it be used to make certificates for domains it shouldn't?): no. Its own certificate's name constraints, critical, allow only `localhost` and names under it, `local` and names under it, `127.0.0.0/8` and `::1`; for server authentication alone; with no authority under it. They bind whoever asks the Enclave to sign, and the key can't leave it. Go's verifier and macOS's enforce them (tested), and so does NSS, Firefox's.
     - **Pie in the sky:** Let's Encrypt. It needs a public DNS name. For a llama-swap on a LAN, only the DNS-01 challenge works, through a DNS provider's API.
 
