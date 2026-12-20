@@ -76,6 +76,9 @@ func joinListen(host, port string, https bool) string {
 func httpsFrom(f macos.PreferencesForm) (prefs.HTTPS, error) {
 	h := prefs.HTTPS{On: f.HTTPS, MadeByApp: f.HTTPSMadeByApp, Certificate: strings.TrimSpace(f.HTTPSCertificate),
 		Key: strings.TrimSpace(f.HTTPSKey), LinkHost: strings.TrimSpace(f.HTTPSLinkHost)}
+	if h.On && h.MadeByApp && teamID == "" {
+		return h, httpsError{fmt.Errorf("HTTPS: %w; choose your own certificate", macos.ErrEnclaveUnavailable)}
+	}
 	if !h.On || h.MadeByApp || h.Certificate == "" || h.Key == "" {
 		return h, nil // prefs.Validate says what's missing
 	}

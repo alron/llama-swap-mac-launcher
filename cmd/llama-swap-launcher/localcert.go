@@ -298,7 +298,8 @@ func expiryNotice(made bool, end time.Time, days int, newer bool, renewErr error
 	var body string
 	switch {
 	case newer && made:
-		body = "The app has made its next one, and restarts llama-swap to use it once no request is in flight."
+		body = "The app has made its next one, and restarts llama-swap to use it once nothing is loaded, " +
+			"or in its last week once no request is in flight."
 	case newer:
 		body = "Its files hold a new one: restart llama-swap to use it."
 	case made && renewErr != nil:

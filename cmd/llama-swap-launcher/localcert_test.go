@@ -5,6 +5,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -73,7 +74,7 @@ func TestExpiryWarnings(t *testing.T) {
 		err         error
 		want        string
 	}{
-		{true, true, nil, "restarts llama-swap to use it"},
+		{true, true, nil, "restarts llama-swap to use it once nothing is loaded"},
 		{false, true, nil, "Its files hold a new one"},
 		{true, false, macos.ErrEnclaveUnavailable, "couldn't make its next one: this build can't keep keys"},
 		{true, false, nil, "makes its next one before then"},
@@ -170,5 +171,17 @@ func TestRestartForCertificateChoice(t *testing.T) {
 	other.HTTPS.Certificate = "/c/b.crt"
 	if restartNeeded(made, other) {
 		t.Error("the unused files' path restarts llama-swap")
+	}
+}
+
+// A build without a team can't reach the Secure Enclave, so Save refuses
+// the made certificate there, rather than a start failing later.
+func TestMadeNeedsTheEnclave(t *testing.T) {
+	_, err := httpsFrom(macos.PreferencesForm{HTTPS: true, HTTPSMadeByApp: true})
+	if teamID == "" && (!errors.As(err, new(httpsError)) || !strings.Contains(err.Error(), macos.ErrEnclaveUnavailable.Error())) {
+		t.Errorf("without a team: %v", err)
+	}
+	if _, err := httpsFrom(macos.PreferencesForm{HTTPS: false, HTTPSMadeByApp: true}); err != nil {
+		t.Errorf("with HTTPS off: %v", err)
 	}
 }
