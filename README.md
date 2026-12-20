@@ -641,7 +641,7 @@ By default llama-swap lets any web page use it, including pages open in
 your browser right now. The **Security** tab, with **Config folder** set to
 **Managed by the app**, limits that:
 
-![Settings, Security tab: the web pages allowed to use llama-swap, and HTTPS with a certificate and key, the address for links, and what the app read from the certificate](docs/images/settings-security.png)
+![Settings, Security tab: the web pages allowed to use llama-swap, and HTTPS with your own certificate chosen, its certificate and key files, the address for links, and what the app read from the certificate](docs/images/settings-security.png)
 
 - **Only let these web pages use llama-swap:** the pages allowed, one per
   line, as the browser shows them: `http://localhost:3000`, with no path and
@@ -904,6 +904,8 @@ From llama-swap v285, the **Sign-In** tab sets how long a browser stays
 signed in to llama-swap's web UI, with **Config folder** set to **Managed by
 the app**. It matters only while llama-swap requires an API key: with
 none, there's nothing to sign in to.
+
+![Settings, Sign-In tab: signed out after 1 day unused and after 30 days in all, Keep browsers signed in when llama-swap restarts ticked, and its secret hidden, with Generate, Show and Copy](docs/images/settings-signin.png)
 
 - **Sign out when unused for:** a browser that hasn't used the UI for this
   long is signed out; using it renews the time. From 5 minutes to 365
