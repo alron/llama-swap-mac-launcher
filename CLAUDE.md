@@ -32,12 +32,11 @@ Items keep their numbers for good, since code comments and commit messages cite 
 Each change to `llsl` or the preferences also needs `README.md` updated.
 
 The open items (2026-12-17, after 0.3.9; item 53, browser login through a form, was done by llama-swap v281 itself):
-- **Next:** 95 (HTTPS with a certificate the app makes, labelled beta: a local CA, name-constrained to local names, its key in the Secure Enclave; and keeping certificates current, the user's own files included). Built 2026-12-19 (`internal/localca`, `enclave.m`, `trust.m`, `localcert.go`, the Security tab's menu and buttons, `llsl ca`); awaiting the maintainer's hands-on check, which the Enclave key needs: only the signed app has its keychain access group.
-- **0.3.10 so far** (unreleased, on `release/0.3.10`, waiting for 95): item 97, browser sessions for llama-swap v285's UI as a Sign-In tab (`ui.yaml` in the managed folder; the secret in the keychain as `LLSL_UI_SESSION_SECRET`, off by default, kept while unticked), done 2026-12-19, taken before 95: "Having stable cookies is probably more critical"; v285's kept pause, resumed when the Tweaks settings don't keep it (item 57's note in done.md); and the fixes in the changelog's Unreleased.
+- **0.3.10, ready to release when the maintainer says** (on `release/0.3.10`, not pushed): item 95 (done 2026-12-19), HTTPS with a certificate the app makes, labelled beta until item 98 (a local authority, name-constrained to local names, its key in the Secure Enclave; renewal for the user's own files too); item 97, browser sessions for llama-swap v285's UI as a Sign-In tab (`ui.yaml` in the managed folder; the secret in the keychain as `LLSL_UI_SESSION_SECRET`, off by default, kept while unticked), done 2026-12-19, taken first: "Having stable cookies is probably more critical"; v285's kept pause, resumed when the Tweaks settings don't keep it (item 57's note in done.md); and the fixes in the changelog's Unreleased.
 - **Later, if llama-swap takes it:** 93 (keys for model servers, `proxyApiKey`, llama-swap's issue #1520, not in v285); the maintainer goes without it for now (2026-12-19), and item 47 doesn't wait on it: an easy add if it's merged.
 - **0.4:** 47 (models, with the app's presets in place of macros, and routing, managed by the app).
 - **Not decided:** 94 (llama-swap v276's peer catalogs, which overlap the Peers tab's Fetch Models).
-- **Later:** 37 (Tailcat).
+- **Later:** 98 (drop item 95's beta label, once it has renewed in real use, about 60 days after 0.3.10), 37 (Tailcat).
 
 ## Working in this repo
 
