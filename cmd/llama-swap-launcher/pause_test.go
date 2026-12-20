@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"io"
 	"os"
 	"testing"
 
+	"github.com/alron/llama-swap-mac-launcher/internal/health"
 	"github.com/alron/llama-swap-mac-launcher/internal/paths"
 	"github.com/alron/llama-swap-mac-launcher/internal/prefs"
 	"github.com/alron/llama-swap-mac-launcher/internal/supervisor"
@@ -108,5 +110,22 @@ func TestPauseKeptAcrossLaunches(t *testing.T) {
 	early.setPrefs(prefs.Defaults())
 	if !exists() {
 		t.Error("removed before the launch read it")
+	}
+}
+
+// A pause asked for just after llama-swap started, before its first word,
+// is adopted, not taken for one it kept from before (v285) and resumed,
+// even with the preference off.
+func TestPauseJustAfterStartKept(t *testing.T) {
+	off := false
+	p := prefs.Defaults()
+	p.KeepPausedOnRestart = &off
+	a := launch(t.TempDir(), p)
+	m := health.New("http://127.0.0.1:1") // nothing there: the request fails, as it may
+	a.mon, a.monPid = m, 42
+	_ = a.setPaused(m, true, "")
+	a.followPause(context.Background(), m, 42, true)
+	if !paused(a) || a.resumingPid != 0 {
+		t.Errorf("pause wanted %v, resuming %d; want the pause adopted", paused(a), a.resumingPid)
 	}
 }

@@ -61,20 +61,27 @@ func TestDescribePaused(t *testing.T) {
 	}
 }
 
-// A llama-swap that says it isn't paused is paused again only when it's
-// new, a pause was wanted, and the preference is on.
-func TestPauseAgain(t *testing.T) {
+// A llama-swap that's just started is paused again when a pause was wanted
+// and the preference keeps it, and resumed when it kept a pause itself
+// (v285's store) that the preferences don't; otherwise its word is adopted.
+func TestStartPause(t *testing.T) {
 	for _, tt := range []struct {
-		wanted, paused, fresh, keep, want bool
+		wanted, paused, fresh, keep, pause, resume bool
 	}{
-		{true, false, true, true, true},   // restarted while paused
-		{true, false, true, false, false}, // the preference is off
-		{true, false, false, true, false}, // resumed elsewhere, same llama-swap: adopted
-		{false, false, true, true, false}, // never paused
-		{true, true, true, true, false},   // already paused
+		{true, false, true, true, true, false},   // restarted while paused
+		{true, false, true, false, false, false}, // the preference is off
+		{true, false, false, true, false, false}, // resumed elsewhere, same llama-swap: adopted
+		{false, false, true, true, false, false}, // never paused
+		{true, true, true, true, false, false},   // kept by llama-swap too (v285)
+		{true, true, true, false, false, true},   // kept by llama-swap, not by the preference
+		{false, true, true, true, false, true},   // kept by llama-swap, not by the app (a launch)
+		{false, true, false, true, false, false}, // paused elsewhere, same llama-swap: adopted
+		{true, true, false, false, false, false}, // paused elsewhere, preference off: adopted
 	} {
-		if got := pauseAgain(tt.wanted, tt.paused, tt.fresh, tt.keep); got != tt.want {
-			t.Errorf("pauseAgain(wanted %v, paused %v, fresh %v, keep %v) = %v", tt.wanted, tt.paused, tt.fresh, tt.keep, got)
+		pause, resume := startPause(tt.wanted, tt.paused, tt.fresh, tt.keep)
+		if pause != tt.pause || resume != tt.resume {
+			t.Errorf("startPause(wanted %v, paused %v, fresh %v, keep %v) = pause %v, resume %v",
+				tt.wanted, tt.paused, tt.fresh, tt.keep, pause, resume)
 		}
 	}
 }

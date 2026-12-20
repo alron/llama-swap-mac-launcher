@@ -50,11 +50,15 @@ type app struct {
 	updated   map[string]bool // models whose server program changed since they loaded
 	// pauseWanted is whether inference should be paused, as last seen or
 	// asked for, and pausePid the llama-swap last seen saying so: a new one
-	// is paused again (followPause). pauseRestored is set once the launch
-	// has read a pause kept on disk (restorePause).
+	// is paused again, or resumed (followPause); resumingPid is one being
+	// resumed. pauseRestored is set once the launch has read a pause kept
+	// on disk (restorePause).
 	pauseWanted   bool
 	pausePid      int
+	resumingPid   int
 	pauseRestored bool
+	// cert is the HTTPS certificate's watch (TODO item 95; localcert.go).
+	cert certState
 	// notices are the macOS notifications posted for problems; see notices.go.
 	notices notices
 	// updates is what the app knows of newer releases; see updates.go.
@@ -166,7 +170,7 @@ func (a *app) onReady() {
 	// Settings' Fetch Models asks a peer for its models from Go.
 	// Settings' HTTPS section asks what its files and address make (TODO
 	// item 35).
-	macos.SetHTTPSDescriber(describeHTTPS)
+	macos.SetHTTPSDescriber(a.describeHTTPS)
 	macos.SetPeerModelsFetcher(func(url, key string) ([]string, int, error) {
 		return fetchPeerModels(context.Background(), url, key)
 	})
@@ -180,6 +184,7 @@ func (a *app) onReady() {
 	a.startNotices()
 	a.startUpdates()
 	a.startInstallWatch()
+	a.startCertificateWatch() // TODO item 95
 	a.render()
 	go a.watchStatus()
 	go a.handleClicks()
@@ -345,7 +350,7 @@ func launchFiles(p prefs.Prefs) []string {
 	if dir := p.ConfigDirPath(""); p.ConfigDirSetting() == prefs.ConfigDirOwn && dir != "" {
 		files = append(files, dir)
 	}
-	if p.HTTPS.On { // they may be on the same disk (TODO item 35)
+	if p.HTTPS.On && !p.HTTPS.MadeByApp { // they may be on the same disk (TODO item 35)
 		for _, path := range []string{p.CertificatePath(), p.KeyPath()} {
 			if path != "" {
 				files = append(files, path)
@@ -419,7 +424,14 @@ func (a *app) spec(running string) (supervisor.Spec, error) {
 		return supervisor.Spec{}, fmt.Errorf("can't read the config: %w", err)
 	}
 
-	v, built := supervisor.BinaryVersion(bin)
+	// For a start, read patiently, since the version decides how the keys
+	// go to llama-swap; a live update goes by the running one's anyway.
+	var v, built string
+	if running != "" {
+		v, built = supervisor.BinaryVersion(bin)
+	} else if v, built, err = supervisor.ReadVersion(bin); err != nil {
+		a.sup.Logf("can't tell llama-swap's version (%v); the app will ask llama-swap once it's running", err)
+	}
 	switch n := supervisor.VersionNumber(v); {
 	case n > health.TestedVersion:
 		a.sup.Logf("llama-swap %s is newer than v%d, the last version this app was tested with. "+
@@ -438,6 +450,10 @@ func (a *app) spec(running string) (supervisor.Spec, error) {
 		versionFor = running
 	}
 	mode := keyModeFor(p, supervisor.VersionNumber(versionFor))
+	if left := leftOut(p, mode); len(left) > 0 && running == "" {
+		a.sup.Logf("%s can't be given %s's limits, which take v%d or later, so %s left out until it can: refused, rather than given everything",
+			describeVersion(versionFor), strings.Join(left, " and "), health.AuthFileVersion, map[bool]string{true: "it's", false: "they're"}[len(left) == 1])
+	}
 	auth, err := authFileData(p, secrets, mode, supervisor.VersionNumber(versionFor))
 	if err != nil {
 		return supervisor.Spec{}, err
@@ -456,12 +472,18 @@ func (a *app) spec(running string) (supervisor.Spec, error) {
 	// refused before the running llama-swap is touched.
 	var certificate []byte
 	if p.HTTPS.On {
-		info, err := certs.Load(p.CertificatePath(), p.KeyPath(), time.Now())
+		// The app's own certificate is made or renewed here if need be
+		// (TODO item 95).
+		certPath, keyPath, err := a.httpsFiles(p)
+		if err != nil {
+			return supervisor.Spec{}, fmt.Errorf("HTTPS: %w", err)
+		}
+		info, err := certs.Load(certPath, keyPath, time.Now())
 		if err != nil {
 			return supervisor.Spec{}, fmt.Errorf("HTTPS: %w. Choose them again under Settings… → Security", err)
 		}
 		certificate = info.Leaf.Raw
-		args = append(args, "-tls-cert-file", p.CertificatePath(), "-tls-key-file", p.KeyPath())
+		args = append(args, "-tls-cert-file", certPath, "-tls-key-file", keyPath)
 	}
 	var files map[string][]byte
 	dir := p.ConfigDirPath(a.paths.ManagedConfigDir())
@@ -724,6 +746,9 @@ func uiURL(p prefs.Prefs, st supervisor.Status) string {
 func linkHost(p prefs.Prefs, leaf []byte) string {
 	if p.HTTPS.LinkHost != "" {
 		return p.HTTPS.LinkHost
+	}
+	if p.HTTPS.MadeByApp {
+		return madeLinkHost(p, leaf)
 	}
 	if cert, err := x509.ParseCertificate(leaf); err == nil {
 		hostname, _ := os.Hostname()

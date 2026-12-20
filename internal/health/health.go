@@ -30,7 +30,7 @@ import (
 // API, so the app notes in its log when it runs a newer llama-swap: after
 // an upgrade breaks something, that note is the first clue. Bump it
 // whenever that test passes against a newer release.
-const TestedVersion = 284
+const TestedVersion = 285
 
 // MinimumVersion is the oldest llama-swap release the app is known to work
 // with: v252 added -validate, and older ones lack parts of the API too.
@@ -40,6 +40,16 @@ const MinimumVersion = 252
 // PauseVersion is the first llama-swap release that can pause and resume
 // inference (Monitor.Pause).
 const PauseVersion = 268
+
+// PauseKeptVersion is the first llama-swap release that keeps a pause
+// across its restarts, in the store its config names (store.path); the
+// app's preferences still decide whether one does (followPause).
+const PauseKeptVersion = 285
+
+// UISessionVersion is the first llama-swap release with ui.session: how
+// long a browser stays signed in to its web UI, and a secret that keeps it
+// signed in across restarts (TODO item 97). Older ones ignore it.
+const UISessionVersion = 285
 
 // AuthFileVersion is the first llama-swap release with auth hooks and an
 // authFile, whose keys can each have their own access (TODO item 96), and
@@ -106,6 +116,11 @@ type Snapshot struct {
 	// models are unloaded, and requests for them refused until it's
 	// resumed. Peer models aren't affected.
 	CanPause, Paused bool
+	// Version and Built are what llama-swap says of itself at /api/version,
+	// in the form its -version prints ("v284 (d243996)",
+	// "2026-12-17T06:14:48Z"), asked once per connection; "" until it
+	// answers. The app uses them when it couldn't read the binary's.
+	Version, Built string
 }
 
 // Request is a request llama-swap is serving.
@@ -206,8 +221,10 @@ type Monitor struct {
 	problem   string // see Snapshot.Problem
 	refusal   int    // the last refusal's HTTP status, so each is logged once
 	open      bool   // see Snapshot.Open
-	canPause  bool   // see Snapshot.CanPause
-	paused    bool   // see Snapshot.Paused
+	version   string // see Snapshot.Version
+	built     string
+	canPause  bool // see Snapshot.CanPause
+	paused    bool // see Snapshot.Paused
 	inflight  map[string]Request
 	speed     map[string]float64 // tokens per second, by model; see Model.TokensPerSecond
 	connected bool
@@ -294,7 +311,7 @@ func (m *Monitor) Snapshot() Snapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := Snapshot{Healthy: m.connected && m.healthOK, WasHealthy: m.was, Problem: m.problem, Open: m.open,
-		CanPause: m.canPause, Paused: m.paused}
+		CanPause: m.canPause, Paused: m.paused, Version: m.version, Built: m.built}
 	for _, r := range m.inflight {
 		s.InFlight = append(s.InFlight, r)
 	}
@@ -329,6 +346,10 @@ func (m *Monitor) Run(ctx context.Context) {
 			delete(m.watchers, id)
 		}
 	})
+	// A connection dialed for a request another one served stays open,
+	// unused, and a llama-swap stopping now would wait for it: Go's server
+	// treats it as idle only after 5 seconds.
+	m.client.CloseIdleConnections()
 }
 
 // streamEvents reads /api/events until it ends. It reports whether it
@@ -350,6 +371,7 @@ func (m *Monitor) streamEvents(ctx context.Context) bool {
 	}
 	m.update(func() { m.connected, m.problem, m.refusal = true, "", 0 })
 	go m.probeOpen(ctx)
+	go m.askVersion(ctx)
 
 	sc := newScanner(resp.Body)
 	for sc.Scan() {
@@ -740,6 +762,35 @@ func (m *Monitor) probeOpen(ctx context.Context) {
 	_ = resp.Body.Close()                 // nothing left to read
 	open := resp.StatusCode == http.StatusOK
 	m.update(func() { m.open = open })
+}
+
+// askVersion asks llama-swap for its version (/api/version, with the
+// app's key) and records it in the form -version prints.
+func (m *Monitor) askVersion(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := m.request(ctx, http.MethodGet, "/api/version")
+	if err != nil {
+		return
+	}
+	resp, err := m.client.Do(req)
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	var v struct {
+		Version string `json:"version"`
+		Commit  string `json:"commit"`
+		Date    string `json:"build_date"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&v) != nil || v.Version == "" {
+		return
+	}
+	version := v.Version
+	if v.Commit != "" {
+		version += " (" + v.Commit + ")"
+	}
+	m.update(func() { m.version, m.built = version, v.Date })
 }
 
 // refused records why llama-swap refused the event stream, and logs it the

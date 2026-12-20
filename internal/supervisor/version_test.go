@@ -2,7 +2,10 @@ package supervisor
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseVersion(t *testing.T) {
@@ -45,5 +48,37 @@ func TestBinaryVersionReal(t *testing.T) {
 	}
 	if built == "" {
 		t.Errorf("no build time from %s", bin)
+	}
+}
+
+// ReadVersion tries again, for longer, when the first try is too slow, as
+// the first run of a binary after a reboot can be, and says why when both
+// fail.
+func TestReadVersionTriesAgain(t *testing.T) {
+	saved := versionTries
+	versionTries = []time.Duration{300 * time.Millisecond, 5 * time.Second}
+	defer func() { versionTries = saved }()
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "llama-swap")
+	// Slow the first time only.
+	os.WriteFile(bin, []byte(`#!/bin/sh
+if [ ! -e "`+dir+`/ran" ]; then touch "`+dir+`/ran"; sleep 2; fi
+echo "version: v284 (d243996), built at 2026-12-17T06:14:48Z"
+`), 0o755)
+	v, built, err := ReadVersion(bin)
+	if err != nil || v != "v284 (d243996)" || built != "2026-12-17T06:14:48Z" {
+		t.Errorf("got %q, %q, %v", v, built, err)
+	}
+	if v, _ := BinaryVersion(bin); v != "v284 (d243996)" {
+		t.Errorf("BinaryVersion: %q", v)
+	}
+
+	silent := filepath.Join(dir, "silent")
+	os.WriteFile(silent, []byte("#!/bin/sh\necho nothing useful\n"), 0o755)
+	if _, _, err := ReadVersion(silent); err == nil || !strings.Contains(err.Error(), "printed no version") {
+		t.Errorf("a binary that prints no version: %v", err)
+	}
+	if _, _, err := ReadVersion(filepath.Join(dir, "missing")); err == nil {
+		t.Error("a missing binary has no version")
 	}
 }

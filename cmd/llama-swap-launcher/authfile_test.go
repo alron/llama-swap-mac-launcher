@@ -2,6 +2,7 @@ package main
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -181,8 +182,8 @@ func TestAPIKeysFileAuth(t *testing.T) {
 func TestLlamaSwapSecrets(t *testing.T) {
 	p, values := keyPrefs()
 	env := llamaSwapSecrets(p, values, keysEnv)
-	if len(env) != 4 || env["LLSL_CHAT"] != "sk-chat:x" || env["HF_TOKEN"] != "hf_1" {
-		t.Errorf("keysEnv: got %v, want every key and the secret variable", env)
+	if !maps.Equal(env, map[string]string{"LLSL_APP": "sk-app", "LLSL_FULL": "abc", "HF_TOKEN": "hf_1"}) {
+		t.Errorf("keysEnv: got %v, want every key but the limited one, and the secret variable", env)
 	}
 	hashed := llamaSwapSecrets(p, values, keysHashed)
 	if !maps.Equal(hashed, map[string]string{"LLSL_APP": "sk-app", "HF_TOKEN": "hf_1"}) {
@@ -201,6 +202,23 @@ func TestLlamaSwapSecrets(t *testing.T) {
 	if maps.Equal(env, llamaSwapSecrets(added, addedValues, keysEnv)) {
 		t.Error("as apiKeys, a new key isn't in llama-swap's environment")
 	}
+	// The browser sign-in secret, while it's kept (TODO item 97), and only
+	// with the managed folder, whose ui.yaml names it.
+	kept := p
+	kept.UISession.KeepSignedIn = true
+	keptValues := maps.Clone(values)
+	keptValues[prefs.SessionSecretVariable] = "s3cret"
+	if got := llamaSwapSecrets(kept, keptValues, keysHashed); got[prefs.SessionSecretVariable] != "s3cret" {
+		t.Errorf("kept: got %v, want the sign-in secret", got)
+	}
+	kept.ConfigDirMode = prefs.ConfigDirOwn
+	if got := llamaSwapSecrets(kept, keptValues, keysHashed); got[prefs.SessionSecretVariable] != "" {
+		t.Errorf("without the managed folder: got %v", got)
+	}
+	if !slices.Contains(secretVariables(kept), prefs.SessionSecretVariable) {
+		t.Error("the keychain loses the secret when the folder isn't the managed one")
+	}
+
 	// Another key for the app does need one.
 	other := p
 	other.AppAPIKey = "FULL"
@@ -212,6 +230,11 @@ func TestLlamaSwapSecrets(t *testing.T) {
 func TestExplainInvalid(t *testing.T) {
 	err := explainInvalid(errTest("config validation failed: apiKeys and auth cannot both be set"))
 	if err == nil || !strings.Contains(err.Error(), "Keep them in one place") {
+		t.Errorf("got %v", err)
+	}
+	// v285's wording, for a lifetime set in both (TODO item 97).
+	err = explainInvalid(errTest(`config validation failed: conflict at "ui.session.ttl": /x/llama-swap.d/ui.yaml sets a different value than a previous source`))
+	if err == nil || !strings.Contains(err.Error(), "Sign-In") {
 		t.Errorf("got %v", err)
 	}
 	if explainInvalid(nil) != nil {
@@ -234,5 +257,40 @@ func TestAuthKeysLeftOut(t *testing.T) {
 	}
 	if !strings.Contains(got, "name: LLSL_CHAT") || !strings.Contains(got, `model: "qwen*"`) {
 		t.Errorf("more than the keys went:\n%s", got)
+	}
+}
+
+// A limited key is never given to llama-swap as apiKeys, where it would
+// have everything: older than v281, or with the version unknown, it's left
+// out (refused) until llama-swap can take its limits.
+func TestLimitedKeysLeftOut(t *testing.T) {
+	p, values := keyPrefs()
+	for _, version := range []int{0, 280} {
+		mode := keyModeFor(p, version)
+		if mode != keysEnv {
+			t.Fatalf("v%d: mode %v", version, mode)
+		}
+		file := string(apiKeysFile(p, mode, ""))
+		if strings.Contains(file, "LLSL_CHAT") || !strings.Contains(file, "LLSL_FULL") || !strings.Contains(file, "LLSL_APP") {
+			t.Errorf("v%d: apiKeys:\n%s", version, file)
+		}
+		env := llamaSwapKeys(p, values, mode)
+		if _, ok := env["LLSL_CHAT"]; ok || env["LLSL_FULL"] == "" || env["LLSL_APP"] == "" {
+			t.Errorf("v%d: environment %v", version, env)
+		}
+		if got := leftOut(p, mode); len(got) != 1 || got[0] != "LLSL_CHAT" {
+			t.Errorf("v%d: left out %v", version, got)
+		}
+	}
+	// With an authFile, nothing's left out: the limits go in the file.
+	if got := leftOut(p, keysHashed); len(got) != 0 {
+		t.Errorf("hashed: left out %v", got)
+	}
+	// Keys the app doesn't manage go to llama-swap as they are, for the
+	// user's own config to name.
+	unmanaged := p
+	unmanaged.ManageAPIKeys = false
+	if _, ok := llamaSwapKeys(unmanaged, values, keysEnv)["LLSL_CHAT"]; !ok {
+		t.Error("an unmanaged limited key isn't in llama-swap's environment")
 	}
 }

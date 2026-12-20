@@ -137,6 +137,7 @@ func (a *app) controlStart(ctx context.Context, req control.Request) error {
 		return err
 	}
 	if req.Load != "" {
+		a.settlePause(ctx, a.sup.Status().Pid)
 		if a.inferencePaused(a.snapshot()) {
 			return codeError{control.CodePaused, fmt.Errorf("inference is paused, so %s can't load. Resume it first (llsl resume)", req.Load)}
 		}

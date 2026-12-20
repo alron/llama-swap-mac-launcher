@@ -39,6 +39,7 @@ func TestFormRoundTrip(t *testing.T) {
 		},
 		// Off, so the files needn't exist; they're kept, as chosen.
 		HTTPS:                  prefs.HTTPS{Certificate: "/c/a-bundle.crt", Key: "/c/a.key", LinkHost: "llama.example.com"},
+		UISession:              prefs.UISession{TTLMinutes: seconds(15), MaxLifetimeMinutes: seconds(0), KeepSignedIn: true},
 		LauncherLog:            "/tmp/launcher.log",
 		LlamaSwapLog:           prefs.LogToFile,
 		LlamaSwapLogFile:       "/tmp/llama-swap.log",
@@ -46,7 +47,8 @@ func TestFormRoundTrip(t *testing.T) {
 		KeepPausedOnAppRestart: true,
 		CheckForUpdates:        true,
 	}
-	wantSecrets := map[string]string{"LLSL_ADMIN": "sk-one", "LLSL_CLAUDE": "sk-two", "GITHUB_TOKEN": "gh x y"}
+	wantSecrets := map[string]string{"LLSL_ADMIN": "sk-one", "LLSL_CLAUDE": "sk-two", "GITHUB_TOKEN": "gh x y",
+		"LLSL_UI_SESSION_SECRET": "G/G0uEaalcyRKHtt5RumWO5DOt+BU7Z2Kq9cX0mJ4tE="}
 	got, secrets, err := prefsFrom(formFrom(want, wantSecrets))
 	if err != nil {
 		t.Fatal(err)
@@ -423,5 +425,49 @@ func TestHomePathsShownWithTilde(t *testing.T) {
 	saved.Config = "~/ai/other.yaml"
 	if !restartNeeded(p, saved) {
 		t.Error("another config doesn't need a restart")
+	}
+}
+
+// The Sign-In tab shows llama-swap's defaults when nothing's set, and they
+// come back unset, so they aren't written into its config. Keeping
+// sign-ins needs a secret llama-swap takes; unticking it keeps the secret,
+// for ticking it again, unchecked, since it isn't used.
+func TestSessionFromForm(t *testing.T) {
+	f := formFrom(prefs.Prefs{}, nil)
+	if f.SessionTTL != prefs.DefaultSessionTTL || f.SessionMaxLifetime != prefs.DefaultSessionMaxLifetime || f.SessionKeep {
+		t.Errorf("shown: %d, %d, %v", f.SessionTTL, f.SessionMaxLifetime, f.SessionKeep)
+	}
+	secrets := map[string]string{}
+	s, err := sessionFrom(f, secrets)
+	if err != nil || s != (prefs.UISession{}) || len(secrets) != 0 {
+		t.Errorf("defaults: got %+v, %v, %v", s, secrets, err)
+	}
+	f.SessionKeep = true
+	f.SessionSecret = "too short"
+	if _, err := sessionFrom(f, secrets); !errors.As(err, new(signInError)) || !strings.Contains(err.Error(), "at least 32") {
+		t.Errorf("a short secret: got %v", err)
+	}
+	f.SessionSecret = "  " + strings.Repeat("s", 32) + " "
+	if s, err := sessionFrom(f, secrets); err != nil || !s.KeepSignedIn || secrets[prefs.SessionSecretVariable] != strings.Repeat("s", 32) {
+		t.Errorf("kept: got %+v, %v, %v", s, secrets, err)
+	}
+	f.SessionKeep = false
+	secrets = map[string]string{}
+	if _, err := sessionFrom(f, secrets); err != nil || secrets[prefs.SessionSecretVariable] != strings.Repeat("s", 32) {
+		t.Errorf("unticked: the secret wasn't kept: %v, %v", secrets, err)
+	}
+	f.SessionSecret = "short, unused"
+	if _, err := sessionFrom(f, secrets); err != nil {
+		t.Errorf("unticked, a secret llama-swap wouldn't take is checked: %v", err)
+	}
+	f.SessionSecret = ""
+	secrets = map[string]string{}
+	if _, err := sessionFrom(f, secrets); err != nil || len(secrets) != 0 {
+		t.Errorf("an empty field: got %v, %v", secrets, err)
+	}
+	// A lifetime under the other's is the tab's error too.
+	f.SessionTTL, f.SessionMaxLifetime = 60, 30
+	if _, _, err := prefsFrom(f); !errors.As(err, new(signInError)) {
+		t.Errorf("idle over the whole life: got %v", err)
 	}
 }

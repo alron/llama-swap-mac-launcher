@@ -138,6 +138,9 @@ type HTTPS struct {
 	// "https://llama.example.com:8443": what Open llama-swap UI uses, with
 	// "/ui".
 	URL string `json:"url"`
+	// MadeByApp means it's the certificate the app makes, from its own
+	// local authority (TODO item 95, beta), which llsl ca prints.
+	MadeByApp bool `json:"madeByApp,omitempty"`
 }
 
 // GPUMemory is the GPU's wired memory limit, iogpu.wired_limit_mb, which

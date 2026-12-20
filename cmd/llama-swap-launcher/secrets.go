@@ -16,14 +16,21 @@ import (
 	"github.com/alron/llama-swap-mac-launcher/internal/prefs"
 )
 
-// secretVariables returns the variables p keeps secret: its API keys, then
-// its secret environment variables.
+// secretVariables returns the variables p needs a value for: its API
+// keys, its secret environment variables, then the browser sign-in secret
+// while sign-ins are kept across restarts (TODO item 97), whether or not
+// the managed folder, which gives it to llama-swap, is in use. The secret
+// stays in the keychain while it isn't needed too (readSecrets).
 func secretVariables(p prefs.Prefs) []string {
 	var vars []string
 	for _, name := range p.APIKeys {
 		vars = append(vars, prefs.KeyPrefix+name)
 	}
-	return append(vars, p.SecretEnv...)
+	vars = append(vars, p.SecretEnv...)
+	if p.UISession.KeepSignedIn {
+		vars = append(vars, prefs.SessionSecretVariable)
+	}
+	return vars
 }
 
 // secretEnv reads p's secrets from the keychain, as variables for
@@ -49,7 +56,10 @@ func secretEnv(p prefs.Prefs) (env map[string]string, appKey string, err error) 
 }
 
 // readSecrets returns the values of p's secrets by variable, "" for any
-// that has none in the keychain.
+// that has none in the keychain; and the browser sign-in secret if there
+// is one, used or not: it's kept while Keep browsers signed in is off, so
+// ticking it again brings back the same one (TODO item 97), and Settings
+// and Collect Diagnostics' redactor know it.
 func readSecrets(p prefs.Prefs) (map[string]string, error) {
 	secrets := map[string]string{}
 	for _, v := range secretVariables(p) {
@@ -58,6 +68,15 @@ func readSecrets(p prefs.Prefs) (map[string]string, error) {
 			return nil, fmt.Errorf("reading the %s: %w", describeSecret(v), err)
 		}
 		secrets[v] = value
+	}
+	if _, ok := secrets[prefs.SessionSecretVariable]; !ok {
+		value, err := macos.KeychainGet(bundleID, prefs.SessionSecretVariable)
+		if err != nil && !errors.Is(err, macos.ErrNotInKeychain) {
+			return nil, fmt.Errorf("reading the %s: %w", describeSecret(prefs.SessionSecretVariable), err)
+		}
+		if value != "" {
+			secrets[prefs.SessionSecretVariable] = value
+		}
 	}
 	return secrets, nil
 }
@@ -87,6 +106,9 @@ func saveSecrets(old, secrets map[string]string) error {
 
 // secretTab names the Settings tab where the secret v is set.
 func secretTab(v string) string {
+	if v == prefs.SessionSecretVariable {
+		return "Sign-In"
+	}
 	if strings.HasPrefix(v, prefs.KeyPrefix) {
 		return "API Keys"
 	}
@@ -96,6 +118,9 @@ func secretTab(v string) string {
 // describeSecret names a secret by its variable, for messages and the
 // keychain item's label.
 func describeSecret(v string) string {
+	if v == prefs.SessionSecretVariable {
+		return "browser sign-in secret"
+	}
 	if strings.HasPrefix(v, prefs.KeyPrefix) {
 		return "llama-swap API key " + v
 	}

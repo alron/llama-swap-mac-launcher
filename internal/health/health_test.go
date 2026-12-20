@@ -600,3 +600,31 @@ func TestProbeOpen(t *testing.T) {
 		srv.Close()
 	}
 }
+
+// The monitor asks llama-swap for its version with the app's key, and
+// records it as -version prints it.
+func TestAskVersion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer sk-k" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/events":
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		case "/api/version":
+			w.Write([]byte(`{"version":"v284","commit":"d243996","build_date":"2026-12-17T06:14:48Z"}`))
+		}
+	}))
+	defer srv.Close()
+	m := New(srv.URL)
+	m.APIKey = "sk-k"
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.Run(ctx)
+	waitFor(t, "the version", func() bool { return m.Snapshot().Version != "" })
+	if s := m.Snapshot(); s.Version != "v284 (d243996)" || s.Built != "2026-12-17T06:14:48Z" {
+		t.Errorf("got %q, %q", s.Version, s.Built)
+	}
+}

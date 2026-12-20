@@ -29,6 +29,7 @@ func managedFiles(p prefs.Prefs, mode keyMode, authPath string) map[string][]byt
 		"api-keys.yaml": apiKeysFile(p, mode, authPath),
 		"peers.yaml":    peersFile(p),
 		"security.yaml": securityFile(p),
+		"ui.yaml":       uiFile(p),
 	}
 }
 
@@ -45,9 +46,12 @@ func apiKeysFile(p prefs.Prefs, mode keyMode, authPath string) []byte {
 	// written, here. Key names are capitals, digits and underscores, which
 	// need no escaping.
 	if mode == keysEnv {
+		// Limited keys are left out: as apiKeys they'd have everything.
 		b.WriteString("apiKeys:\n")
 		for _, name := range p.APIKeys {
-			fmt.Fprintf(&b, "  - \"${env.%s%s}\"\n", prefs.KeyPrefix, name)
+			if !leftOutKey(p, name) {
+				fmt.Fprintf(&b, "  - \"${env.%s%s}\"\n", prefs.KeyPrefix, name)
+			}
 		}
 		return []byte(b.String())
 	}
@@ -121,6 +125,35 @@ func securityFile(p prefs.Prefs) []byte {
 	}
 	if c.MaxAge != nil {
 		fmt.Fprintf(&b, "    maxAge: %d\n", *c.MaxAge)
+	}
+	return []byte(b.String())
+}
+
+// uiFile sets how long browsers stay signed in to llama-swap's web UI,
+// its ui.session (v285; TODO item 97; older ones ignore it). Each lifetime
+// is written only when it isn't llama-swap's default, since it's a single
+// value that would clash with a different one in the user's own config;
+// the secret, as the variable that carries it (llamaSwapSecrets), only to
+// keep sign-ins across restarts.
+func uiFile(p prefs.Prefs) []byte {
+	var lines []string
+	s := p.UISession
+	if s.TTLMinutes != nil && *s.TTLMinutes != prefs.DefaultSessionTTL {
+		lines = append(lines, "ttl: "+quoted(prefs.SessionDuration(*s.TTLMinutes)))
+	}
+	if s.MaxLifetimeMinutes != nil && *s.MaxLifetimeMinutes != prefs.DefaultSessionMaxLifetime {
+		lines = append(lines, "maxLifetime: "+quoted(prefs.SessionDuration(*s.MaxLifetimeMinutes)))
+	}
+	if s.KeepSignedIn {
+		lines = append(lines, "secret: "+quoted("${env."+prefs.SessionSecretVariable+"}"))
+	}
+	var b strings.Builder
+	b.WriteString(managedHeader)
+	if p.ManagesUISession() && len(lines) > 0 {
+		b.WriteString("ui:\n  session:\n")
+		for _, l := range lines {
+			b.WriteString("    " + l + "\n")
+		}
 	}
 	return []byte(b.String())
 }

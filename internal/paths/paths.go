@@ -66,6 +66,11 @@ func (p Paths) ManagedConfigDir() string { return filepath.Join(p.SupportDir, "l
 // when one changes; it re-reads this one by itself.
 func (p Paths) AuthFile() string { return filepath.Join(p.SupportDir, "auth.yaml") }
 
+// CertificateDir holds the HTTPS certificate the app makes for llama-swap
+// and its local authority's (TODO item 95; localca.Store). The authority's
+// key isn't here: it's in the Secure Enclave.
+func (p Paths) CertificateDir() string { return filepath.Join(p.SupportDir, "certificate") }
+
 // OldSocket is where versions up to 0.1.2 put the control socket. llsl only
 // checks it to recognise an older app still running after an upgrade.
 func (p Paths) OldSocket() string { return filepath.Join(p.SupportDir, "control.sock") }

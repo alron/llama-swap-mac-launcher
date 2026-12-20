@@ -150,12 +150,18 @@ func fileKey(key string, mode keyMode) string {
 }
 
 // explainInvalid says what to do when llama-swap refuses a config for
-// setting apiKeys and auth both: one comes from its own config, the other
-// from the app's folder (Require these keys).
+// what the app's folder sets and its own config sets too: apiKeys and auth
+// both, one from each (Require these keys); or a browser sign-in setting
+// set differently (TODO item 97).
 func explainInvalid(err error) error {
-	if err != nil && strings.Contains(err.Error(), "apiKeys and auth cannot both be set") {
+	switch {
+	case err == nil:
+	case strings.Contains(err.Error(), "apiKeys and auth cannot both be set"):
 		return fmt.Errorf("%w. llama-swap's own config and the app's folder both give it API keys, one as apiKeys and one as auth. "+
 			"Keep them in one place: move the keys in llama-swap's config to Settings… → API Keys, or turn off Require these keys there", err)
+	case strings.Contains(err.Error(), `conflict at "ui.session.`):
+		return fmt.Errorf("%w. llama-swap's own config sets how long browsers stay signed in, and so does Settings… → Sign-In, "+
+			"differently. Keep it in one place: remove ui.session from llama-swap's config, or set the Sign-In tab to match", err)
 	}
 	return err
 }
@@ -169,6 +175,9 @@ func llamaSwapSecrets(p prefs.Prefs, values map[string]string, mode keyMode) map
 	for _, name := range p.SecretEnv {
 		env[name] = values[name]
 	}
+	if p.KeepsSignIn() { // ui.yaml names it (TODO item 97)
+		env[prefs.SessionSecretVariable] = values[prefs.SessionSecretVariable]
+	}
 	return env
 }
 
@@ -179,10 +188,39 @@ func llamaSwapSecrets(p prefs.Prefs, values map[string]string, mode keyMode) map
 func llamaSwapKeys(p prefs.Prefs, values map[string]string, mode keyMode) map[string]string {
 	env := map[string]string{}
 	for _, name := range p.APIKeys {
-		if mode == keysEnv || name == p.AppKey() {
+		if name == p.AppKey() || (mode == keysEnv && !leftOutKey(p, name)) {
 			v := prefs.KeyPrefix + name
 			env[v] = values[v]
 		}
 	}
 	return env
+}
+
+// leftOutKey reports whether llama-swap is denied the API key name with
+// keysEnv: a key the app manages and limits, whose limits only an authFile
+// can carry. As apiKeys it would have everything, so it isn't given at all
+// (a llama-swap older than v281, or one whose version the app can't tell).
+func leftOutKey(p prefs.Prefs, name string) bool {
+	return p.ManagesAPIKeys() && p.Limited(name) && name != p.AppKey()
+}
+
+// leftOut names the keys left out in mode, by variable, for the log.
+func leftOut(p prefs.Prefs, mode keyMode) []string {
+	var names []string
+	if mode == keysEnv {
+		for _, name := range p.APIKeys {
+			if leftOutKey(p, name) {
+				names = append(names, prefs.KeyPrefix+name)
+			}
+		}
+	}
+	return names
+}
+
+// describeVersion names a llama-swap by its version, for messages.
+func describeVersion(v string) string {
+	if v == "" {
+		return "a llama-swap whose version the app can't tell"
+	}
+	return "llama-swap " + v
 }

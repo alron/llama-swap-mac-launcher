@@ -49,12 +49,15 @@ commands:
                            with -launcher, the launcher log
   check-update             ask GitHub, through the app, whether a newer
                            release of Llama Swap Launcher is out
+  ca                       print the certificate of the local authority the
+                           app makes llama-swap's HTTPS certificate with
+                           (beta), for other devices and browsers to trust
 
 flags:
   -wait      return once llama-swap is ready, or has failed
   -load M    also load model M and wait until it's ready (implies -wait)
   -timeout D how long -wait and -load may take (default 10m)
-  -json      print the result as JSON (all but logs)
+  -json      print the result as JSON (all but logs and ca)
   -force     restart, stop, unload or pause even while llama-swap is
              serving requests; without it they refuse (exit 7)
 
@@ -118,6 +121,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return c.logs(args)
 	case "check-update":
 		return c.checkUpdate(args)
+	case "ca":
+		return c.ca(args)
 	}
 	fmt.Fprintf(stderr, "llsl: unknown command %q\n\n%s", cmd, usage)
 	return exitUsage
@@ -480,8 +485,12 @@ func printStatus(w io.Writer, s *control.Status) {
 		fmt.Fprintln(w, "warning:    "+s.Warning)
 	}
 	if h := s.HTTPS; h != nil {
-		fmt.Fprintf(w, "https:      %s, certificate for %s, valid until %s\n", h.URL, strings.Join(h.Names, ", "),
-			h.Expires.Local().Format("2006-01-02"))
+		made := ""
+		if h.MadeByApp {
+			made = ", made by the app (llsl ca prints its authority)"
+		}
+		fmt.Fprintf(w, "https:      %s, certificate for %s, valid until %s%s\n", h.URL, strings.Join(h.Names, ", "),
+			h.Expires.Local().Format("2006-01-02"), made)
 	}
 	fmt.Fprintln(w, "config:     "+orNone(s.Config))
 	if s.ConfigDir != "" {

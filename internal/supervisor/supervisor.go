@@ -328,6 +328,23 @@ func (s *Supervisor) UpdateConfigFiles(spec Spec) error {
 	return nil
 }
 
+// SetVersion records the version llama-swap pid reports of itself, when it
+// started with none, as ReadVersion couldn't tell: About, Settings and llsl
+// status then have it. It reports whether it recorded it; a known version
+// is never replaced, since the app gave llama-swap its keys by that one.
+func (s *Supervisor) SetVersion(pid int, version, built string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.run == nil || s.status.Pid != pid || s.status.Version != "" || version == "" {
+		return false
+	}
+	s.spec.Version, s.spec.Built = version, built
+	st := s.status
+	st.Version, st.Built = version, built
+	s.setStatus(st)
+	return true
+}
+
 // UpdateAuthFile writes spec's AuthFile for a running llama-swap, which
 // re-reads it by itself (at its first request two seconds or more after
 // the last look), with no reload and whether or not it watches its config:
@@ -491,13 +508,31 @@ func (s *Supervisor) wait(r *run) {
 	s.timer = time.AfterFunc(delay, s.restartAfterCrash)
 }
 
+// restartAfterCrash checks the config first, as every start the app makes
+// does: after an upgrade the binary may refuse the config it ran with (as
+// llama-swap after v284 refused the root grant), and every restart would
+// fail the same way until the crash cap, so it stops at once, saying why.
+// -validate runs without mu, so the status stays readable meanwhile; ops
+// keeps Start, Stop and Restart out until it's done.
 func (s *Supervisor) restartAfterCrash() {
 	s.ops.Lock()
 	defer s.ops.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.timer = nil
-	if s.want && s.run == nil {
+	if !s.want || s.run != nil {
+		s.mu.Unlock()
+		return
+	}
+	spec := s.spec
+	s.mu.Unlock()
+	err := Validate(spec)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case !s.want || s.run != nil:
+	case err != nil:
+		_ = s.fail(fmt.Errorf("llama-swap exited, and won't be restarted: %w", err)) // fail records it in the status
+	default:
 		_ = s.launch() // failures are recorded in the status
 	}
 }

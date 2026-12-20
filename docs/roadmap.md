@@ -2,46 +2,16 @@
 
 The open TODO items, grouped by the release they're meant for. Finished items are in [done.md](done.md), and [CLAUDE.md](../CLAUDE.md) is the project's brief: a section named here (Components §1, "Signing, notarization, distribution") is CLAUDE.md's. An item cited by number that isn't here is in done.md.
 
-Items keep their numbers; a new one takes the next, from 96. When one is done, it moves to done.md, in number order, with what was built and how it was verified, and CLAUDE.md's list of open items changes with it. A review adds its findings here as a dated group, introduced by what it covered and how. Like CLAUDE.md, this file is public: keep personal details out of it.
+Items keep their numbers; a new one takes the next, from 99. When one is done, it moves to done.md, in number order, with what was built and how it was verified, and CLAUDE.md's list of open items changes with it. A review adds its findings here as a dated group, introduced by what it covered and how. Like CLAUDE.md, this file is public: keep personal details out of it.
 
 ## Next release
 
-0.3.9 was published on 2026-12-17: full access written as llama-swap's list of grants, since llama-swap removed `root` after v284 (item 96's fix). 0.3.8 (2026-12-12) has API keys with limited access (item 96), and Go 1.27.5. 0.3.7 (2026-11-28) has HTTPS with the user's own certificate (item 35), and no Metal figure for macOS's GPU memory default (item 92). 0.3.6 (2026-11-10) waits at launch for llama-swap's files on a disk that mounts after login (item 91); 0.3.5 (2026-11-08) has Fetch Models remove what a peer no longer serves (item 88), stops a config reload flashing a notification (item 89), and fixes what three security reviews of 0.3.4 found (items 81 to 87). The finished items are in [done.md](done.md). Next: item 95, HTTPS with a certificate the app makes, whose two checks are done (the Secure Enclave signs unattended, and macOS enforces a CA's name constraints); the next big step after it is 0.4 ([below](#04), item 47).
-
-<!-- Item 95 starts a list of its own. -->
-95. **HTTPS with a certificate the app makes, and keeping certificates current** (the maintainer, 2026-11-28; the follow-up to item 35; next, the maintainer, 2026-12-12, with its two checks done that day: see below).
-    - **Self-signed, through a local CA** (the maintainer, 2026-11-28, with ideas from a conversation in another project; to validate before building):
-      - **A CA the app makes, and leaf certificates it signs:** the CA lives for years, the leaf for weeks to a few months. The app renews the leaf unattended before it expires, and restarts llama-swap to use it once it's idle, as Restart on update waits (item 65). Clients trust the CA once, so rotation doesn't reach them, and the app's own requests can verify against the CA rather than pin the leaf. Generated with Go's `crypto/x509`, no `openssl` needed. HTTPS on `127.0.0.1` then becomes possible.
-      - **Only local names:** `localhost`, `127.0.0.1` and `::1`, and this Mac's `name.local` (its Bonjour name). A name on the network wants a certificate from an authority, Let's Encrypt, or one made by hand (item 35's way).
-        - **In the CA itself, as X.509 name constraints, marked critical** (decided, the maintainer: "constraints are critical"), not only the app's policy: a client trusting the CA then trusts it for those names alone, and even a stolen CA key couldn't sign for anything else.
-        - **All of `.local`** (decided, the maintainer): the Mac can be renamed without clients trusting a new CA, and `.local` names only exist on the LAN. The constraints are what make the wider name safe.
-        - **Checked (2026-12-12, macOS 27.2.1, Go 1.27.5):** macOS's trust evaluation (`SecTrust`, with the CA as the only anchor, in-process) and Go's `crypto/x509` enforce them alike, in all 87 checks of a test program with throwaway P-256 certificates. Allowed: `localhost`, `studio.local`, `a.b.local`, `127.0.0.1`, `::1`; refused: `example.com`, `studio.home.example.com`, `localhost.example.com`, `notlocal`, `192.168.1.20`. What it means for the CA:
-          - **Permit `localhost`, `local` (no dot), `127.0.0.0/8` and `::1/128`.** `local` is RFC 5280's form, allowing `local` and every name under it; `.local` with a dot means names under it only, in both verifiers. The IP ranges are needed: with only DNS constraints, any IP address passes.
-          - **A leaf naming one allowed and one refused name fails as a whole,** even for the allowed name; and the subject's common name can't get around the constraints (neither verifier uses it when there are SANs, and a leaf without SANs fails).
-          - **Critical or not, both enforce them;** critical is still right, so a client that doesn't understand them refuses the CA rather than ignoring them.
-          - **SecTrust's failure is "certificate is not standards compliant" (-67689),** with `NameConstraints` only in the result's details; Go's names the refused name. Chrome and Firefox, which have their own verifiers, weren't checked.
-      - **The CA's private key kept by macOS's own security, never on disk** (decided, the maintainer: whatever the system offers that's strongest, since browsers and llama-swap's clients will trust the CA, some with system-wide trust the user turns on):
-        - **a Secure Enclave key (P-256), first choice:** bound to this Mac's hardware, never extractable. It needs the team's keychain access group, which the app's provisioning profile allows (item 60: `keychain-access-groups` `P56KW9H72P.*`) and the app hasn't used yet.
-          - **Tried (2026-12-12): it signs unattended, with no prompt,** as the maintainer had doubted. Keys made with only `kSecAccessControlPrivateKeyUsage` signed in about 5 ms each, with nothing asked, unlocked and with the screen locked. First in an unsigned test program, keys not stored (which needs no entitlement); then in a test bundle signed with the dev provisioning profile, the keys stored in the data-protection keychain under the app's access group, looked up afresh and signed with every 5 seconds, then deleted.
-          - **The accessibility class decides it:** `AfterFirstUnlockThisDeviceOnly` signed throughout, 35 times over nearly 3 minutes locked; `WhenUnlockedThisDeviceOnly` was still found, but refused to sign from 5 to 10 seconds after locking (`-25308`, interaction not allowed) until the unlock. So the CA's key is `AfterFirstUnlockThisDeviceOnly`, and renewal works whenever the Mac has been unlocked once since it started, which is whenever the app runs.
-          - **So the Secure Enclave, decided by the test;** the keychain key below is for a Mac without one.
-        - **otherwise, a non-extractable keychain key,** where the Secure Enclave isn't available.
-        - Either way it signs through `SecKeyCreateSignature`, behind a Go `crypto.Signer` that `x509.CreateCertificate` takes, so the key never reaches Go's memory either.
-        - The leaf's key stays a file, since llama-swap reads it: `0600` in the app's folder, short-lived, and limited by the CA's constraints.
-      - **Getting clients to trust it:**
-        - exporting the CA's certificate (PEM), from `llsl` and from Settings;
-        - optionally trusting it on this Mac, behind macOS's own password prompt (`SecTrustSettings`);
-        - the README saying how other Macs, iPhones and Firefox-based browsers (which keep their own store unless told to use the system's) trust it.
-      - **Apple's rules for trusted certificates** (macOS 10.15 on): a leaf needs a subject alternative name and the server-auth extended key usage, and at most 825 days for a user-added CA. Short leaves are well inside that.
-    - **Renewal, for both kinds** (the maintainer: self-signed certificates get the industry's ever-shorter lifetimes, "get ready to install new certs constantly"):
-      - noticing the certificate's files change on disk and offering Restart, since llama-swap reads them only at start;
-      - a notification before expiry.
-    - **Pie in the sky:** Let's Encrypt. It needs a public DNS name. For a llama-swap on a LAN, only the DNS-01 challenge works, through a DNS provider's API.
+0.3.9 was published on 2026-12-17: full access written as llama-swap's list of grants, since llama-swap removed `root` after v284 (item 96's fix). 0.3.8 (2026-12-12) has API keys with limited access (item 96), and Go 1.27.5. 0.3.7 (2026-11-28) has HTTPS with the user's own certificate (item 35), and no Metal figure for macOS's GPU memory default (item 92). 0.3.6 (2026-11-10) waits at launch for llama-swap's files on a disk that mounts after login (item 91); 0.3.5 (2026-11-08) has Fetch Models remove what a peer no longer serves (item 88), stops a config reload flashing a notification (item 89), and fixes what three security reviews of 0.3.4 found (items 81 to 87). The finished items are in [done.md](done.md). 0.3.10 has what was planned for it, both done on 2026-12-19: item 97, browser sessions for llama-swap's UI (v285), taken first ("Having stable cookies is probably more critical", the maintainer), and item 95, HTTPS with a certificate the app makes, labelled beta ([done.md](done.md#item-95), [item 97](done.md#item-97)); it's released when the maintainer says. The next big step after it is 0.4 ([below](#04), item 47).
 
 ## Blocked
 
 <!-- Item 93 starts a list of its own. -->
-93. **Keys for model servers, through llama-swap's `proxyApiKey`** (the maintainer, 2026-11-13; **blocked** on the maintainer's `proxy-api-key` branch of their llama-swap fork reaching a llama-swap release; it cites llama-swap's issue #1103, with no pull request yet. The maintainer runs it on v281 and means to submit it after issue #1448, item 96's, 2026-12-11).
+93. **Keys for model servers, through llama-swap's `proxyApiKey`** (the maintainer, 2026-11-13; **blocked** on the maintainer's `proxy-api-key` branch of their llama-swap fork reaching a llama-swap release; proposed in llama-swap's issue #1520, "Give a local model's upstream its own API key" (2026-12-19), not in v285. The maintainer goes without it for now (2026-12-19): item 47 doesn't wait on it, and it's an easy add if it's merged).
     - **What the branch adds:** `models.<id>.proxyApiKey`, the key llama-swap presents to a model's own server, for one started with a key of its own (llama-server reads `LLAMA_API_KEY`).
       - It's sent as `Authorization: Bearer` and `x-api-key` on every request llama-swap makes to that server, health checks and capability detection included, and replaces any key the client sent.
       - So a browser signed in to llama-swap's UI (with the Basic dialog, or v281's form; item 53) can use the Playground and `/upstream/<model>/` against a server that requires a key.
@@ -55,12 +25,6 @@ Items keep their numbers; a new one takes the next, from 96. When one is done, i
       - **Engine-specific:** the variable's name belongs in item 47's description of each engine: `LLAMA_API_KEY` for llama-server, `SPLASH_API_KEY` for Splash; an engine without one doesn't offer the option.
       - **One shared key to start with,** as the maintainer uses: one keychain item for every model's server. A key per model only if someone asks for it.
     - **Version gate:** llama-swap ignores config keys it doesn't know (checked with v272: a config with `proxyApiKey` validates), so on an older llama-swap a key-protected model would just fail with 401. Offer the option only for a llama-swap version that has it, as the menu hides Pause before v268. The version is known once it's released.
-
-<!-- Item 97 starts a list of its own: 94 to 96 are elsewhere. -->
-97. **Browser sessions for llama-swap's UI: how long they last, a secret that survives restarts** (the maintainer, 2026-12-12; **blocked** on the maintainer's `ui-session` branch of their llama-swap fork reaching a llama-swap release, to be proposed after #1449; build only against a release that has it, since review may change it). With item 93, what the fully managed config (item 47) waits for.
-    - **What the branch adds** (read in its `internal/config/ui_session.go` and schema, 2026-12-12): `ui.session` with `ttl` (unused this long, a session ends; default 7 days; `0s` no idle timeout; otherwise at least 5 minutes), `maxLifetime` (from sign-in, renewals included; default 30 days; `0s` no cap; otherwise at least 5 minutes and not shorter than `ttl`) and `secret` (seals the cookie, so sessions survive a restart and instances sharing it share a sign-in; at least 32 characters, from an env macro; without one, a random key per start signs everyone out at each restart), and a sign-out button in the UI.
-    - **Decided already** (the maintainer, 2026-10-28, for item 53's first proposal; in [done.md](done.md#items-53-to-57)): the lifetimes as sliders between fixed stops (5 minutes up, so the branch's minimum is the first stop), each with a checkbox for `0s` that greys it out, one pushing the other along so `maxLifetime` is never under `ttl`; the secret in the keychain, shown, copied and generated like an API key, passed in an environment variable the app reserves (with an API key of that name refused); each value written only when it differs from llama-swap's default; Collect Diagnostics redacting a literal secret; greyed out, with a hint, for a llama-swap without it.
-    - **To decide when it's built:** which tab (Security, beside HTTPS, or API Keys, beside the keys that sign in), and the managed file it goes in.
 
 ## 0.4
 
@@ -142,6 +106,12 @@ Items keep their numbers; a new one takes the next, from 96. When one is done, i
     - **Tailcat** stays later (item 37).
 
 ## Later
+
+### The certificate the app makes, after its first renewals (2026-12-19)
+
+<!-- Item 98 starts a list of its own. -->
+98. **Drop the beta label from the certificate the app makes** (item 95; 2026-12-19). It's labelled beta (the maintainer: "seeing it'll depend on a mechanic that is new") until it has run through renewals in real use: the first comes about 60 days after its first certificate, when the app should make the next one on its own, and restart llama-swap into it at a moment with nothing loaded, with the notification. Then the menu's **Made by the app (beta)**, the README's and the changelog's "beta" go.
+    - **The test:** the maintainer left the dev app on the made certificate (2026-12-19), the live installs staying on their own wildcard certificate. Its first certificate ends on 19 March 2027, so its renewal is due from 17 February 2027: the launcher log should say "made llama-swap's certificate … it expires on 19 March 2027", then "restarting llama-swap to use its new certificate" at a moment with nothing loaded, with the notification; browsers trusting the authority shouldn't notice. The maintainer plans to launch it on or after 17 February: the app then makes the new certificate as it starts llama-swap, which tests the renewal but not the unattended part (the hourly check, and the restart at a quiet moment), which needs it running across that date.
 
 ### Peers' catalogs (llama-swap v276, 2026-11-28)
 
