@@ -158,14 +158,20 @@ helper once the app is gone, and its default returns when the Mac restarts.
   503) until you resume, while llama-swap keeps running, so the Mac's memory
   and GPU are free for something else, such as a game. Requests in progress
   stop with their model. Peer models still work. A pause or resume from
-  llama-swap's own web UI shows here too. llama-swap forgets a pause when it
-  restarts; the app doesn't: after any restart it makes (Restart, a restart
-  from Settings, after a crash), it pauses llama-swap again until you
-  resume, unless **Keep inference paused when llama-swap restarts** is off
-  (Settings → Tweaks). Quitting the app forgets the pause, unless **Keep
-  inference paused when Llama Swap Launcher restarts** is ticked too: then
-  it outlasts quitting and reopening the app, an upgrade, or a restart of
-  the Mac with Launch at Login.
+  llama-swap's own web UI shows here too. After any restart the app makes
+  (Restart, a restart from Settings, after a crash), it pauses llama-swap
+  again until you resume, unless **Keep inference paused when llama-swap
+  restarts** is off (Settings → Tweaks). Quitting the app forgets the pause,
+  unless **Keep inference paused when Llama Swap Launcher restarts** is
+  ticked too: then it outlasts quitting and reopening the app, an upgrade,
+  or a restart of the Mac with Launch at Login. These settings decide with
+  any llama-swap: up to v284 it forgets a pause when it restarts, and from
+  v285 it keeps one in its store, if its config has one (`store.path`),
+  which the app resumes when the settings don't keep it; llama-swap then
+  skips preloading models that time, and they load on their first request.
+  A single model paused in llama-swap's web UI (v285) is llama-swap's own:
+  it isn't shown here, Resume All doesn't resume it, and with a store it
+  stays paused across restarts.
 - **Logs:** open the launcher log in Console, or show it in the Finder
   (drag it into a terminal for its path); the same for llama-swap's log while
   its output has a file of its own; **Log Settings…**, which opens
@@ -510,7 +516,7 @@ misspelling, is reported as an error rather than ignored.
 | `appApiKey` | `""` | Which of them the app uses for its own requests. Empty: the first. |
 | `apiKeyAccess` | not set | Limits on API keys, by name as in `apiKeys`: each with `operator`, `inference` and `upstream` (`true` or `false`) and `models`, a list of patterns, which `inference` and `upstream` need. A key not listed has everything; the app's own key can't be listed. Only written once set. See [What a key may use](#what-a-key-may-use). |
 | `secretEnv` | `[]` | The names of secret environment variables. Their values are in the keychain; see below. |
-| `keepPausedOnRestart` | `true` | After **Pause All** or `llsl pause`, pause llama-swap again whenever the app restarts it, until it's resumed. Not written while it's the default. |
+| `keepPausedOnRestart` | `true` | After **Pause All** or `llsl pause`, pause llama-swap again whenever the app restarts it, until it's resumed. Off, a restart resumes it, even a pause llama-swap v285 kept in its store. Not written while it's the default. |
 | `restartOnUpdate` | `true` | Restart into a newer version Homebrew installs over the running app, once llama-swap is idle; see [Updates](#updates). Not written while it's the default. |
 | `notifyOnUpdateRestart` | `false` | Post a notification after such a restart. Not written while it's the default. |
 | `checkForUpdates` | `false` | Ask GitHub once a day for a newer release of the app; see [Updates](#updates). Not written while it's the default. |

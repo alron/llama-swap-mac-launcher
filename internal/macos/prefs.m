@@ -2007,8 +2007,8 @@ char *lsl_preferences(const char *json, int *result) {
 		        @[ clearLabel, clearAfter ]);
 		NSButton *keepPaused = checkbox(@"Keep inference paused when llama-swap restarts", in[@"keepPausedOnRestart"]);
 		explain(@"After Pause All, the app pauses llama-swap again whenever it starts it (Restart, a restart from Settings, "
-		        @"after a crash), until Resume All. Unticked, a restart resumes, as llama-swap itself does. Quitting the app "
-		        @"forgets the pause, unless the box below is ticked.",
+		        @"after a crash), until Resume All. Unticked, a restart resumes, even when llama-swap (from v285) keeps a "
+		        @"pause in its store. Quitting the app forgets the pause, unless the box below is ticked.",
 		        @[ keepPaused ]);
 		// The second needs the first: an app restart restarts llama-swap.
 		NSButton *keepPausedApp = checkbox(@"Keep inference paused when Llama Swap Launcher restarts", in[@"keepPausedOnAppRestart"]);

@@ -302,31 +302,91 @@ func (a *app) unloadModel(id string) {
 // followPause keeps pauseWanted in step with what llama-swap pid says, so
 // a pause or resume made elsewhere (llama-swap's web UI, say) is adopted.
 // The exception is the first word from a llama-swap the app has started
-// since inference was paused: with KeepPausedOnRestart, it's paused again.
+// (startPause): the preferences decide whether a pause outlasts a restart,
+// so it's paused again or resumed to match.
 func (a *app) followPause(ctx context.Context, m *health.Monitor, pid int, paused bool) {
 	a.mu.Lock()
-	again := pauseAgain(a.pauseWanted, paused, pid != a.pausePid, a.prefs.KeepsPause())
+	again, resume := startPause(a.pauseWanted, paused, pid != a.pausePid, a.prefs.KeepsPause())
 	a.pausePid = pid
-	if !again {
+	switch {
+	case again:
+	case resume:
+		a.resumingPid = pid
+		a.pauseWanted = false
+		a.recordPause()
+	default:
+		if a.resumingPid == pid {
+			a.resumingPid = 0 // its next word, after the resume
+		}
 		a.pauseWanted = paused
 		a.recordPause()
 	}
 	a.mu.Unlock()
-	if again {
+	switch {
+	case again:
 		a.sup.Logf("pausing inference again, as it was before llama-swap started")
 		go func() {
 			if err := m.Pause(ctx); err != nil && ctx.Err() == nil {
 				a.sup.Logf("couldn't pause inference again: %v", err)
 			}
 		}()
+	case resume:
+		a.sup.Logf("resuming inference: llama-swap kept a pause from before it started, which the Tweaks settings don't keep")
+		go func() {
+			err := m.Resume(ctx)
+			if err == nil {
+				return
+			}
+			if ctx.Err() == nil {
+				a.sup.Logf("couldn't resume inference: %v", err)
+			}
+			a.mu.Lock()
+			if a.resumingPid == pid {
+				a.resumingPid = 0
+			}
+			a.mu.Unlock()
+		}()
 	}
 }
 
-// pauseAgain reports whether to pause a llama-swap that says it isn't
-// paused: only one just started (fresh), while a pause was wanted, and with
-// the preference on.
-func pauseAgain(wanted, paused, fresh, keep bool) bool {
-	return wanted && !paused && fresh && keep
+// startPause decides about a llama-swap's word on whether it's paused:
+// only for the first word from one just started (fresh), it's paused again
+// if a pause was wanted and the preference keeps it, and resumed if it kept
+// a pause itself that the preferences don't. llama-swap forgets a pause when
+// it restarts up to v284; from v285 it keeps one in the store its config
+// names (store.path), and the Tweaks settings still decide.
+func startPause(wanted, paused, fresh, keep bool) (pause, resume bool) {
+	if !fresh {
+		return false, false
+	}
+	kept := wanted && keep
+	return kept && !paused, paused && !kept
+}
+
+// settlePause waits, before a load right after llama-swap started, until
+// the app has heard from it whether it's paused, and has resumed a pause
+// that the preferences don't keep (followPause), so a pause that's about to
+// end doesn't refuse the load. It gives up after a few seconds, for a
+// llama-swap of unknown version too old to say.
+func (a *app) settlePause(ctx context.Context, pid int) {
+	if n := supervisor.VersionNumber(a.sup.Status().Version); n > 0 && n < health.PauseVersion {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for {
+		a.mu.Lock()
+		settled := a.pausePid == pid && a.resumingPid != pid
+		a.mu.Unlock()
+		if settled {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }
 
 // recordPause keeps pauseWanted on disk for the app's next launch (TODO
@@ -418,6 +478,12 @@ func (a *app) togglePause() {
 func (a *app) setPaused(m *health.Monitor, pause bool, why string) error {
 	a.mu.Lock()
 	a.pauseWanted = pause
+	if m == a.mon {
+		// Asked of this llama-swap, so its next word is adopted, even
+		// if it's the first since it started (followPause): a pause
+		// asked for just after a start isn't resumed.
+		a.pausePid = a.monPid
+	}
 	a.recordPause()
 	a.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

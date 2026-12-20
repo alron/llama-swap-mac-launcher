@@ -41,6 +41,11 @@ const MinimumVersion = 252
 // inference (Monitor.Pause).
 const PauseVersion = 268
 
+// PauseKeptVersion is the first llama-swap release that keeps a pause
+// across its restarts, in the store its config names (store.path); the
+// app's preferences still decide whether one does (followPause).
+const PauseKeptVersion = 285
+
 // AuthFileVersion is the first llama-swap release with auth hooks and an
 // authFile, whose keys can each have their own access (TODO item 96), and
 // HashedKeysVersion the first whose authFile takes a key's SHA-256 in
@@ -336,6 +341,10 @@ func (m *Monitor) Run(ctx context.Context) {
 			delete(m.watchers, id)
 		}
 	})
+	// A connection dialed for a request another one served stays open,
+	// unused, and a llama-swap stopping now would wait for it: Go's server
+	// treats it as idle only after 5 seconds.
+	m.client.CloseIdleConnections()
 }
 
 // streamEvents reads /api/events until it ends. It reports whether it

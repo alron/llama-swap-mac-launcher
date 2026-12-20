@@ -50,10 +50,12 @@ type app struct {
 	updated   map[string]bool // models whose server program changed since they loaded
 	// pauseWanted is whether inference should be paused, as last seen or
 	// asked for, and pausePid the llama-swap last seen saying so: a new one
-	// is paused again (followPause). pauseRestored is set once the launch
-	// has read a pause kept on disk (restorePause).
+	// is paused again, or resumed (followPause); resumingPid is one being
+	// resumed. pauseRestored is set once the launch has read a pause kept
+	// on disk (restorePause).
 	pauseWanted   bool
 	pausePid      int
+	resumingPid   int
 	pauseRestored bool
 	// notices are the macOS notifications posted for problems; see notices.go.
 	notices notices

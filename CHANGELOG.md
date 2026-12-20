@@ -17,6 +17,13 @@ not published; they're listed for people who had them.
   version, tries again, and logs it when it can't tell; then it asks the
   running llama-swap, so About, Settings and `llsl status` have it, and the
   log says when a restart would give the keys their limits.
+- **A pause outlasts a restart only as the Tweaks settings say, with
+  llama-swap v285 too,** which keeps a pause in its store when its config
+  has one (`store.path`). With **Keep inference paused when llama-swap
+  restarts** off, or after quitting and reopening the app without **Keep
+  inference paused when Llama Swap Launcher restarts**, the app resumes a
+  pause llama-swap kept, as it already paused llama-swap again when one was
+  kept. A model paused on its own in llama-swap's web UI is left as it is.
 - **After llama-swap exits unexpectedly, the app checks its config before
   restarting it,** as it already did for every start of its own. After an
   upgrade, a llama-swap can refuse the config it ran with; the app now
