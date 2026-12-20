@@ -3,8 +3,16 @@
 What changed in each release. Versions before 0.2.1 were shared privately,
 not published; they're listed for people who had them.
 
-## Unreleased
+## 0.3.10 (2026-12-19)
 
+- **A Sign-In tab, for how long browsers stay signed in to llama-swap's
+  web UI** (llama-swap v285 or later, with **Config folder: Managed by the
+  app**): signed out after a time unused (llama-swap's default is 7 days)
+  and after a time in all (30 days), each from 5 minutes to 365 days, or
+  never. Tick **Keep browsers signed in when llama-swap restarts**, and the
+  app gives llama-swap a secret, kept in your login keychain, so a restart,
+  such as the one the app offers after you save Settings, no longer signs
+  your browser out.
 - **HTTPS with a certificate the app makes (beta).** On the Security tab,
   **Made by the app (beta)** serves llama-swap over HTTPS with a certificate
   for this Mac's own names (`localhost`, `127.0.0.1`, `::1` and its
@@ -19,16 +27,13 @@ not published; they're listed for people who had them.
   notification offers to restart llama-swap, which reads them only when it
   starts; and as the certificate llama-swap serves nears its end,
   notifications say so, 14, 7, 3 and 1 days before.
-- **A Sign-In tab, for how long browsers stay signed in to llama-swap's
-  web UI** (llama-swap v285 or later, with **Config folder: Managed by the
-  app**): signed out after a time unused (llama-swap's default is 7 days)
-  and after a time in all (30 days), each from 5 minutes to 365 days, or
-  never. Tick **Keep browsers signed in when llama-swap restarts**, and the
-  app gives llama-swap a secret, kept in your login keychain, so a restart,
-  such as the one the app offers after you save Settings, no longer signs
-  your browser out.
-- Tested with llama-swap v285, whose `-validate` now checks an authFile too,
-  so a broken one of your own is caught before a restart.
+- **A pause outlasts a restart only as the Tweaks settings say, with
+  llama-swap v285 too,** which keeps a pause in its store when its config
+  has one (`store.path`). With **Keep inference paused when llama-swap
+  restarts** off, or after quitting and reopening the app without **Keep
+  inference paused when Llama Swap Launcher restarts**, the app resumes a
+  pause llama-swap kept, as it already paused llama-swap again when one was
+  kept. A model paused on its own in llama-swap's web UI is left as it is.
 - **Fixed: a limited API key could get everything** when the app couldn't
   read llama-swap's version as it started it, as after a reboot, when a
   first run can take longer than the app waited: it then gave llama-swap
@@ -39,18 +44,13 @@ not published; they're listed for people who had them.
   version, tries again, and logs it when it can't tell; then it asks the
   running llama-swap, so About, Settings and `llsl status` have it, and the
   log says when a restart would give the keys their limits.
-- **A pause outlasts a restart only as the Tweaks settings say, with
-  llama-swap v285 too,** which keeps a pause in its store when its config
-  has one (`store.path`). With **Keep inference paused when llama-swap
-  restarts** off, or after quitting and reopening the app without **Keep
-  inference paused when Llama Swap Launcher restarts**, the app resumes a
-  pause llama-swap kept, as it already paused llama-swap again when one was
-  kept. A model paused on its own in llama-swap's web UI is left as it is.
 - **After llama-swap exits unexpectedly, the app checks its config before
   restarting it,** as it already did for every start of its own. After an
   upgrade, a llama-swap can refuse the config it ran with; the app now
   stops at once and says why, rather than restarting into the same
   failure until it gives up.
+- Tested with llama-swap v285, whose `-validate` now checks an authFile too,
+  so a broken one of your own is caught before a restart.
 
 ## 0.3.9 (2026-12-17)
 
