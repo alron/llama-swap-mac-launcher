@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/alron/llama-swap-mac-launcher/internal/health"
 	"github.com/alron/llama-swap-mac-launcher/internal/macos"
 	"github.com/alron/llama-swap-mac-launcher/internal/prefs"
 	"github.com/alron/llama-swap-mac-launcher/internal/supervisor"
@@ -100,6 +101,8 @@ func (a *app) editPreferences(tab string) (restart bool) {
 				form.Tab = "peers"
 			case errors.As(err, new(corsError)), errors.As(err, new(httpsError)):
 				form.Tab = "security"
+			case errors.As(err, new(signInError)):
+				form.Tab = "signin"
 			case errors.As(err, new(tweakError)):
 				form.Tab = "tweaks"
 			}
@@ -320,14 +323,16 @@ func timeoutFrom(peer, name, s string, def int) (*int, error) {
 	return &n, nil
 }
 
-// keyError, secretError, logError and peerError are problems on the API
-// Keys, Secrets, Logs and Peers tabs, so the dialog comes back there.
+// keyError, secretError, logError, peerError, corsError and signInError
+// are problems on the API Keys, Secrets, Logs, Peers, Security and Sign-In
+// tabs, so the dialog comes back there.
 type (
 	keyError    struct{ error }
 	secretError struct{ error }
 	logError    struct{ error }
 	peerError   struct{ error }
 	corsError   struct{ error }
+	signInError struct{ error }
 )
 
 // formFrom shows p, with its secrets' values (by variable), as the
@@ -395,6 +400,12 @@ func formFrom(p prefs.Prefs, secrets map[string]string) macos.PreferencesForm {
 		HTTPSCertificate:          prefs.AbbreviateHome(p.HTTPS.Certificate),
 		HTTPSKey:                  prefs.AbbreviateHome(p.HTTPS.Key),
 		HTTPSLinkHost:             p.HTTPS.LinkHost,
+		SessionTTL:                p.UISession.TTL(),
+		SessionMaxLifetime:        p.UISession.MaxLifetime(),
+		SessionStops:              prefs.SessionStops,
+		SessionKeep:               p.UISession.KeepSignedIn,
+		SessionSecret:             secrets[prefs.SessionSecretVariable],
+		SessionVersion:            health.UISessionVersion,
 		PeerTimeoutDefaults: macos.PeerField{
 			ResponseHeader: strconv.Itoa(prefs.DefaultResponseHeader),
 			Connect:        strconv.Itoa(prefs.DefaultConnect),
@@ -535,6 +546,9 @@ func prefsFrom(f macos.PreferencesForm) (prefs.Prefs, map[string]string, error) 
 	if p.HTTPS, err = httpsFrom(f); err != nil {
 		return p, nil, err
 	}
+	if p.UISession, err = sessionFrom(f, secrets); err != nil {
+		return p, nil, err
+	}
 	if err := checkLogs(p); err != nil {
 		return p, nil, logError{err}
 	}
@@ -549,10 +563,35 @@ func prefsFrom(f macos.PreferencesForm) (prefs.Prefs, map[string]string, error) 
 			return p, nil, corsError{err}
 		case strings.HasPrefix(err.Error(), "https:"):
 			return p, nil, httpsError{err}
+		case strings.HasPrefix(err.Error(), "uiSession:"):
+			return p, nil, signInError{err}
 		}
 		return p, nil, err
 	}
 	return p, secrets, nil
+}
+
+// sessionFrom reads the Sign-In tab (TODO item 97) into p.UISession, and
+// the secret into secrets while sign-ins are kept across restarts. A
+// lifetime left at llama-swap's default isn't set, so it isn't written
+// into its config. Unticking the box forgets the secret: secretVariables
+// no longer has it, so saveSecrets removes it from the keychain.
+func sessionFrom(f macos.PreferencesForm, secrets map[string]string) (prefs.UISession, error) {
+	s := prefs.UISession{KeepSignedIn: f.SessionKeep}
+	if v := f.SessionTTL; v != prefs.DefaultSessionTTL {
+		s.TTLMinutes = &v
+	}
+	if v := f.SessionMaxLifetime; v != prefs.DefaultSessionMaxLifetime {
+		s.MaxLifetimeMinutes = &v
+	}
+	if s.KeepSignedIn {
+		secret := strings.TrimSpace(f.SessionSecret)
+		if err := prefs.CheckSessionSecret(secret); err != nil {
+			return s, signInError{fmt.Errorf("sign-in: %w", err)}
+		}
+		secrets[prefs.SessionSecretVariable] = secret
+	}
+	return s, nil
 }
 
 // checkLogs checks the Logs tab's paths: whole paths, in folders that

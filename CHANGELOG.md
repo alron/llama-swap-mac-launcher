@@ -5,6 +5,14 @@ not published; they're listed for people who had them.
 
 ## Unreleased
 
+- **A Sign-In tab, for how long browsers stay signed in to llama-swap's
+  web UI** (llama-swap v285 or later, with **Config folder: Managed by the
+  app**): signed out after a time unused (llama-swap's default is 7 days)
+  and after a time in all (30 days), each from 5 minutes to 365 days, or
+  never. Tick **Keep browsers signed in when llama-swap restarts**, and the
+  app gives llama-swap a secret, kept in your login keychain, so a restart,
+  such as the one the app offers after you save Settings, no longer signs
+  your browser out.
 - Tested with llama-swap v285, whose `-validate` now checks an authFile too,
   so a broken one of your own is caught before a restart.
 - **Fixed: a limited API key could get everything** when the app couldn't

@@ -65,6 +65,17 @@ type PreferencesForm struct {
 	HTTPSCertificate string `json:"httpsCertificate"`
 	HTTPSKey         string `json:"httpsKey"`
 	HTTPSLinkHost    string `json:"httpsLinkHost"`
+	// The Sign-In tab (TODO item 97): how long a browser stays signed in
+	// to llama-swap's web UI, in minutes (0 for never), unused and in all,
+	// with the stops its sliders move between; whether a sign-in outlasts
+	// llama-swap's restarts, and the secret that does it; and the first
+	// llama-swap version that has them, beside LlamaSwapVersion.
+	SessionTTL         int    `json:"sessionTTL"`
+	SessionMaxLifetime int    `json:"sessionMaxLifetime"`
+	SessionStops       []int  `json:"sessionStops"`
+	SessionKeep        bool   `json:"sessionKeep"`
+	SessionSecret      string `json:"sessionSecret"`
+	SessionVersion     int    `json:"sessionVersion"`
 	// The Logs tab.
 	LauncherLog      string `json:"launcherLog"`
 	LlamaSwapLog     string `json:"llamaSwapLog"` // "launcher", "file" or "off"
@@ -86,9 +97,9 @@ type PreferencesForm struct {
 	// WiredLimitGB its field, in whole GB, as typed.
 	WiredLimit   bool   `json:"wiredLimit"`
 	WiredLimitGB string `json:"wiredLimitGB"`
-	// Tab is the tab to show first, "general", "secrets", "peers",
-	// "security", "logs" or "tweaks", and comes back as the one showing when
-	// the dialog closed.
+	// Tab is the tab to show first, "general", "keys", "secrets", "peers",
+	// "security", "signin", "logs" or "tweaks", and comes back as the one
+	// showing when the dialog closed.
 	Tab string `json:"tab"`
 
 	// Shown but not edited:

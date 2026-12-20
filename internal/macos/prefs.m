@@ -1,9 +1,10 @@
 // The Preferences dialog, for the Go code in prefs.go.
 //
 // It's an alert (Save, Cancel) with tabs as its accessory view: General, a
-// grid of labels and fields; Secrets, two tables of named secrets (API keys
-// and secret environment variables); Peers; Security; Logs; and Tweaks, for
-// settings that fit no other tab. The values go in and come back
+// grid of labels and fields; API Keys; Secrets, the secret environment
+// variables; Peers; Security; Sign-In, how long browsers stay signed in to
+// llama-swap's web UI; Logs; and Tweaks, for settings that fit no other
+// tab. The values go in and come back
 // out as JSON, so the C interface is a single function and all the
 // checking stays in Go. If what the user entered doesn't check out, Go
 // shows the dialog again with their entries and the error.
@@ -358,6 +359,17 @@ static NSString *newKey(void) {
 	return [@"sk-" stringByAppendingString:b64];
 }
 
+// newSessionSecret is a random secret for llama-swap's session cookies
+// (TODO item 97): 32 random bytes in base64, 44 characters, past the 32
+// it needs.
+static NSString *newSessionSecret(void) {
+	uint8_t bytes[32];
+	if (SecRandomCopyBytes(kSecRandomDefault, sizeof bytes, bytes) != errSecSuccess) {
+		return @"";
+	}
+	return [[NSData dataWithBytes:bytes length:sizeof bytes] base64EncodedStringWithOptions:0];
+}
+
 // + adds a row (with a new random key, for keys) and starts editing its
 // name.
 - (void)addRow:(id)sender {
@@ -451,6 +463,23 @@ static NSString *newKey(void) {
 // LSLPrefsController runs the rest of the dialog that calls back: the
 // Choose… buttons, Tab in the multi-line fields, and the popup choosing the
 // key the app uses.
+// LSLLifetime is one of the Sign-In tab's lifetimes (TODO item 97): a
+// slider between fixed stops, the value beside it, and a Never box that
+// greys the slider out. A value set by hand between two stops is kept, and
+// shown as it is, until the slider moves.
+@interface LSLLifetime : NSObject
+@property(strong) NSSlider *slider;
+@property(strong) NSTextField *value;
+@property(strong) NSButton *never;
+@property(copy) NSArray<NSNumber *> *stops;
+@property NSInteger minutes;              // the slider's value, kept while Never is ticked
+@property(copy) void (^changed)(LSLLifetime *); // after the user moves it, or ticks Never
+- (instancetype)initWithStops:(NSArray<NSNumber *> *)stops minutes:(NSInteger)minutes otherwise:(NSInteger)fallback;
+- (NSInteger)current; // in minutes, 0 for never
+- (void)setTo:(NSInteger)minutes;
+- (void)setEnabled:(BOOL)on;
+@end
+
 @interface LSLPrefsController : NSObject <NSTextViewDelegate, NSTextFieldDelegate>
 @property(strong) NSTextField *binary;
 @property(strong) NSTextField *config;
@@ -530,6 +559,26 @@ static NSString *newKey(void) {
 @property(strong) NSTextField *wiredWarning;
 @property BOOL wiredUsable;
 @property NSInteger wiredTotal, wiredSuggested, wiredMin, wiredMax;
+// The Sign-In tab (TODO item 97): the two lifetimes, their labels, the box
+// that keeps sign-ins across restarts, its secret (a dotted field and a
+// plain one for Show, one of them hidden) and buttons, and the hint. It
+// needs the managed folder, and llama-swap sessionVersion or later.
+@property(strong) LSLLifetime *sessionIdle;
+@property(strong) LSLLifetime *sessionLife;
+@property(copy) NSArray<NSTextField *> *sessionLabels;
+@property(strong) NSButton *sessionKeep;
+@property(strong) NSTextField *sessionSecretLabel;
+@property(strong) NSSecureTextField *sessionSecret;
+@property(strong) NSTextField *sessionSecretPlain;
+@property(strong) NSButton *sessionGenerate;
+@property(strong) NSButton *sessionShow;
+@property(strong) NSButton *sessionCopy;
+@property(strong) NSTextField *sessionHint;
+@property NSInteger sessionVersion;
+@property(copy) NSTimeInterval (^clearAfter)(void); // the Tweaks tab's choice, for Copy
+- (void)signInChanged;
+- (void)lifetimeChanged:(LSLLifetime *)moved;
+- (NSString *)sessionSecretValue;
 @end
 
 static NSString *string(NSDictionary *d, NSString *key); // below, with the other helpers
@@ -724,6 +773,8 @@ static NSString *string(NSDictionary *d, NSString *key); // below, with the othe
 - (void)controlTextDidChange:(NSNotification *)n {
 	if (n.object == self.wiredField) {
 		[self wiredChanged:nil];
+	} else if (n.object == self.sessionSecret || n.object == self.sessionSecretPlain) {
+		[self signInChanged];
 	} else if (n.object == self.listenHost || n.object == self.listenPort || n.object == self.httpsCert || n.object == self.httpsKey ||
 	           n.object == self.httpsLink) {
 		[self httpsChanged];
@@ -923,6 +974,106 @@ static NSString *string(NSDictionary *d, NSString *key); // below, with the othe
 - (void)keysChanged:(id)sender {
 	[self.keys refreshAccess];
 	[self showAccess];
+	[self signInChanged]; // its hint says whether llama-swap asks for a key
+}
+
+// signInChanged enables the Sign-In tab (TODO item 97): it needs the
+// managed folder, where the app writes llama-swap's ui.session, and a
+// llama-swap that has it (or one whose version isn't known); the secret
+// needs Keep browsers signed in too. The hint says which is missing, or
+// else where the settings go, and that browsers sign in only while
+// llama-swap requires a key.
+- (void)signInChanged {
+	BOOL managed = [self.dirMode.selectedItem.representedObject isEqual:@"managed"];
+	BOOL old = self.llamaSwapVersion > 0 && self.llamaSwapVersion < self.sessionVersion;
+	BOOL on = managed && !old;
+	[self.sessionIdle setEnabled:on];
+	[self.sessionLife setEnabled:on];
+	for (NSTextField *l in self.sessionLabels) {
+		l.textColor = on ? NSColor.labelColor : NSColor.disabledControlTextColor; // a label doesn't grey itself
+	}
+	self.sessionKeep.enabled = on;
+	BOOL keep = on && self.sessionKeep.state == NSControlStateValueOn;
+	self.sessionSecretLabel.textColor = keep ? NSColor.labelColor : NSColor.disabledControlTextColor;
+	self.sessionSecret.enabled = self.sessionSecretPlain.enabled = keep;
+	self.sessionGenerate.enabled = self.sessionShow.enabled = keep;
+	self.sessionCopy.enabled = keep && [self sessionSecretValue].length > 0;
+	BOOL keysRequired = self.manageKeys.state == NSControlStateValueOn && self.keys.rows.count > 0;
+	if (old) {
+		self.sessionHint.stringValue = [NSString stringWithFormat:@"Needs llama-swap v%ld or later; this one is v%ld.",
+		                                                          (long)self.sessionVersion, (long)self.llamaSwapVersion];
+	} else if (!managed) {
+		self.sessionHint.stringValue = @"Needs Config folder: Managed by the app, on the General tab. Until then, llama-swap "
+		                               @"uses its own config's ui.session, or its defaults: 7 days unused, 30 days in all, and "
+		                               @"signed out when it restarts.";
+	} else {
+		self.sessionHint.stringValue = [@"The app writes these to llama-swap's ui.session, in its managed config folder; one set "
+		                                @"differently in your own config stops llama-swap from loading."
+			stringByAppendingString:keysRequired ? @""
+		                                         : @" llama-swap asks browsers to sign in only while it requires an API key: "
+		                                           @"Require these keys, on the API Keys tab, or keys in your own config."];
+	}
+}
+
+// sessionSecretValue is the secret as typed, in whichever field shows.
+- (NSString *)sessionSecretValue {
+	return self.sessionSecretPlain.hidden ? self.sessionSecret.stringValue : self.sessionSecretPlain.stringValue;
+}
+
+- (void)setSessionSecretValue:(NSString *)value {
+	self.sessionSecret.stringValue = value;
+	self.sessionSecretPlain.stringValue = value;
+}
+
+// lifetimeChanged keeps a session's whole life no shorter than its idle
+// timeout, as llama-swap requires: moving one past the other pushes the
+// other along.
+- (void)lifetimeChanged:(LSLLifetime *)moved {
+	NSInteger idle = self.sessionIdle.current, life = self.sessionLife.current;
+	if (idle > 0 && life > 0 && life < idle) {
+		if (moved == self.sessionIdle) {
+			[self.sessionLife setTo:idle];
+		} else {
+			[self.sessionIdle setTo:life];
+		}
+	}
+}
+
+// keepSignInChanged follows Keep browsers signed in: ticked without a
+// secret, it makes one.
+- (void)keepSignInChanged:(id)sender {
+	if (self.sessionKeep.state == NSControlStateValueOn && [self sessionSecretValue].length == 0) {
+		[self setSessionSecretValue:newSessionSecret()];
+	}
+	[self signInChanged];
+}
+
+- (void)generateSessionSecret:(id)sender {
+	[self setSessionSecretValue:newSessionSecret()];
+	[self signInChanged];
+}
+
+// showSessionSecret swaps the dotted field for the plain one, or back.
+- (void)showSessionSecret:(id)sender {
+	NSString *value = [self sessionSecretValue];
+	BOOL show = self.sessionSecretPlain.hidden;
+	[self.sessionSecret.window makeFirstResponder:nil]; // finish an edit in the one being hidden
+	[self setSessionSecretValue:value];
+	self.sessionSecretPlain.hidden = !show;
+	self.sessionSecret.hidden = show;
+	self.sessionShow.title = show ? @"Hide" : @"Show";
+}
+
+// copySessionSecret puts the secret on the clipboard for a while, as the
+// API Keys tab's Copy does (clipboard.m).
+- (void)copySessionSecret:(id)sender {
+	[self.sessionSecret.window makeFirstResponder:nil];
+	NSString *value = [self sessionSecretValue];
+	if (value.length == 0) {
+		NSBeep();
+		return;
+	}
+	lsl_copy_secret(value, self.clearAfter ? self.clearAfter() : 90);
 }
 
 // refreshAppKey lists the named keys in the "app uses" popup, keeping the
@@ -1204,6 +1355,88 @@ static void sortModels(NSMutableArray<NSMutableDictionary *> *models) {
 		return [a[@"id"] caseInsensitiveCompare:b[@"id"]];
 	}];
 }
+
+// describeMinutes is a lifetime in words, as prefs.DescribeMinutes says
+// it: days, hours or minutes, whichever divides it.
+static NSString *describeMinutes(NSInteger m) {
+	NSInteger n = m;
+	NSString *unit = @"minute";
+	if (m % (24 * 60) == 0) {
+		n = m / (24 * 60);
+		unit = @"day";
+	} else if (m % 60 == 0) {
+		n = m / 60;
+		unit = @"hour";
+	}
+	return n == 1 ? [NSString stringWithFormat:@"1 %@", unit] : [NSString stringWithFormat:@"%ld %@s", (long)n, unit];
+}
+
+@implementation LSLLifetime
+- (instancetype)initWithStops:(NSArray<NSNumber *> *)stops minutes:(NSInteger)minutes otherwise:(NSInteger)fallback {
+	self = [super init];
+	self.stops = stops.count > 0 ? stops : @[ @(fallback) ];
+	self.slider = [NSSlider sliderWithValue:0 minValue:0 maxValue:(double)(self.stops.count - 1) target:self action:@selector(slid:)];
+	self.slider.numberOfTickMarks = (NSInteger)self.stops.count;
+	self.slider.allowsTickMarkValuesOnly = YES;
+	[self.slider.widthAnchor constraintEqualToConstant:220].active = YES;
+	self.value = label(@"");
+	// As wide as the longest stop's value, so the box beside it stays put;
+	// wider for a longer one set by hand.
+	[self.value.widthAnchor constraintGreaterThanOrEqualToConstant:[label(@"15 minutes") fittingSize].width].active = YES;
+	self.never = [NSButton checkboxWithTitle:@"Never" target:self action:@selector(neverToggled:)];
+	self.never.state = minutes == 0 ? NSControlStateValueOn : NSControlStateValueOff;
+	[self setTo:minutes == 0 ? fallback : minutes];
+	return self;
+}
+
+- (NSInteger)current {
+	return self.never.state == NSControlStateValueOn ? 0 : self.minutes;
+}
+
+// setTo shows minutes, with the slider at the stop nearest it (by ratio).
+// Never stays as it is.
+- (void)setTo:(NSInteger)minutes {
+	self.minutes = minutes;
+	NSUInteger best = 0;
+	double bestDistance = INFINITY;
+	for (NSUInteger i = 0; i < self.stops.count; i++) {
+		double d = fabs(log((double)self.stops[i].integerValue / (double)MAX(minutes, 1)));
+		if (d < bestDistance) {
+			best = i;
+			bestDistance = d;
+		}
+	}
+	self.slider.doubleValue = (double)best;
+	[self show];
+}
+
+- (void)show {
+	self.value.stringValue = self.never.state == NSControlStateValueOn ? @"" : describeMinutes(self.minutes);
+	self.slider.enabled = self.never.enabled && self.never.state == NSControlStateValueOff;
+	self.value.textColor = self.slider.enabled ? NSColor.labelColor : NSColor.disabledControlTextColor;
+}
+
+- (void)setEnabled:(BOOL)on {
+	self.never.enabled = on;
+	[self show];
+}
+
+- (void)slid:(id)sender {
+	NSInteger i = (NSInteger)llround(self.slider.doubleValue);
+	self.minutes = self.stops[(NSUInteger)MAX(0, MIN(i, (NSInteger)self.stops.count - 1))].integerValue;
+	[self show];
+	if (self.changed) {
+		self.changed(self);
+	}
+}
+
+- (void)neverToggled:(id)sender {
+	[self show];
+	if (self.changed) {
+		self.changed(self);
+	}
+}
+@end
 
 @implementation LSLPeers
 - (instancetype)initWithRows:(id)rows {
@@ -2151,7 +2384,7 @@ char *lsl_preferences(const char *json, int *result) {
 		};
 		// The choice as it stands, saved or not, as the values are.
 		__weak NSPopUpButton *weakClear = clearAfter;
-		c.keys.clearAfter = c.vars.clearAfter = ^NSTimeInterval {
+		c.keys.clearAfter = c.vars.clearAfter = c.clearAfter = ^NSTimeInterval {
 			return weakClear ? (NSTimeInterval)weakClear.selectedTag : 90;
 		};
 		c.appKey = [[NSPopUpButton alloc] init];
@@ -2324,6 +2557,76 @@ char *lsl_preferences(const char *json, int *result) {
 		[security setCustomSpacing:20 afterView:c.corsHint];
 		stretched(security, @[ originsArea ]);
 
+		// Sign-In: how long browsers stay signed in to llama-swap's web UI,
+		// and whether a sign-in outlasts its restarts (ui.session, v285;
+		// TODO item 97).
+		NSTextField *signInTitle = label(@"Browser sign-in");
+		signInTitle.font = [NSFont boldSystemFontOfSize:NSFont.systemFontSize];
+		explain(@"While llama-swap requires an API key, its web UI asks a browser for one, then keeps it signed in with a "
+		        @"cookie, until one of these limits ends it or the browser signs out.",
+		        @[ signInTitle ]);
+		NSArray *stops = [in[@"sessionStops"] isKindOfClass:[NSArray class]] ? in[@"sessionStops"] : @[];
+		id version285 = in[@"sessionVersion"];
+		c.sessionVersion = [version285 isKindOfClass:[NSNumber class]] ? [version285 integerValue] : 0;
+		// A lifetime that's Never shows llama-swap's default when unticked.
+		c.sessionIdle = [[LSLLifetime alloc] initWithStops:stops minutes:[in[@"sessionTTL"] integerValue] otherwise:7 * 24 * 60];
+		c.sessionLife = [[LSLLifetime alloc] initWithStops:stops minutes:[in[@"sessionMaxLifetime"] integerValue] otherwise:30 * 24 * 60];
+		c.sessionIdle.changed = c.sessionLife.changed = ^(LSLLifetime *moved) {
+			[weak lifetimeChanged:moved];
+		};
+		NSTextField *idleLabel = label(@"Sign out when unused for:"), *lifeLabel = label(@"Sign out in any case after:");
+		c.sessionLabels = @[ idleLabel, lifeLabel ];
+		explain(@"A browser that hasn't used llama-swap's web UI for this long is signed out; using it renews the time. "
+		        @"Never: no limit. llama-swap's default is 7 days.",
+		        @[ idleLabel, c.sessionIdle.slider, c.sessionIdle.value, c.sessionIdle.never ]);
+		explain(@"However much it's used, a browser is signed out this long after signing in. Never: no limit. "
+		        @"llama-swap's default is 30 days. Never shorter than the time above: moving one past the other moves both.",
+		        @[ lifeLabel, c.sessionLife.slider, c.sessionLife.value, c.sessionLife.never ]);
+		NSGridView *lifetimes = grid(@[
+			@[ idleLabel, row(@[ c.sessionIdle.slider, c.sessionIdle.value, c.sessionIdle.never ]) ],
+			@[ lifeLabel, row(@[ c.sessionLife.slider, c.sessionLife.value, c.sessionLife.never ]) ],
+		]);
+		// A slider has no baseline to line the labels up with.
+		lifetimes.rowAlignment = NSGridRowAlignmentNone;
+		lifetimes.rowSpacing = 10;
+		for (NSInteger i = 0; i < lifetimes.numberOfRows; i++) {
+			[lifetimes rowAtIndex:i].yPlacement = NSGridCellPlacementCenter;
+		}
+		hugLabels(lifetimes);
+		c.sessionKeep = checkbox(@"Keep browsers signed in when llama-swap restarts", in[@"sessionKeep"]);
+		c.sessionKeep.target = c;
+		c.sessionKeep.action = @selector(keepSignInChanged:);
+		explain(@"Without this, llama-swap seals its sign-in cookies with a key it makes each time it starts, so every restart "
+		        @"signs browsers out, the ones the app offers after a Save included. With it, llama-swap seals them with this "
+		        @"secret, kept in your login keychain, and they stay signed in.",
+		        @[ c.sessionKeep ]);
+		c.sessionSecret = [NSSecureTextField textFieldWithString:string(in, @"sessionSecret")];
+		c.sessionSecretPlain = [NSTextField textFieldWithString:string(in, @"sessionSecret")];
+		for (NSTextField *f in @[ c.sessionSecret, c.sessionSecretPlain ]) {
+			[f.widthAnchor constraintEqualToConstant:260].active = YES;
+			f.delegate = c;
+		}
+		c.sessionSecretPlain.hidden = YES;
+		c.sessionSecretLabel = label(@"Secret:");
+		c.sessionGenerate = [NSButton buttonWithTitle:@"Generate" target:c action:@selector(generateSessionSecret:)];
+		c.sessionShow = [NSButton buttonWithTitle:@"Show" target:c action:@selector(showSessionSecret:)];
+		c.sessionCopy = [NSButton buttonWithTitle:@"Copy" target:c action:@selector(copySessionSecret:)];
+		explain(@"At least 32 characters. llama-swaps given the same secret take each other's sign-ins. A new one signs "
+		        @"every browser out once.",
+		        @[ c.sessionSecretLabel, c.sessionSecret, c.sessionSecretPlain ]);
+		explain(@"Makes a new random secret.", @[ c.sessionGenerate ]);
+		NSView *secretRow = underTitle(row(@[ c.sessionSecretLabel, c.sessionSecret, c.sessionSecretPlain, c.sessionGenerate,
+		                                      c.sessionShow, c.sessionCopy ]),
+		                               c.sessionKeep);
+		// The longest of its texts, for sizing the tab; signInChanged sets
+		// the real one.
+		c.sessionHint = hint(@"Needs Config folder: Managed by the app, on the General tab. Until then, llama-swap uses its own "
+		                     @"config's ui.session, or its defaults: 7 days unused, 30 days in all, and signed out when it "
+		                     @"restarts. llama-swap asks browsers to sign in only while it requires an API key.");
+		NSStackView *signIn = column(@[ signInTitle, lifetimes, c.sessionKeep, secretRow, c.sessionHint ]);
+		[signIn setCustomSpacing:16 afterView:lifetimes];
+		[signIn setCustomSpacing:16 afterView:secretRow];
+
 		// Peers.
 		c.peers = [[LSLPeers alloc] initWithRows:in[@"peers"]];
 		c.peers.timeoutDefaults = [in[@"peerTimeoutDefaults"] isKindOfClass:[NSDictionary class]] ? in[@"peerTimeoutDefaults"] : @{};
@@ -2338,6 +2641,7 @@ char *lsl_preferences(const char *json, int *result) {
 		[tabs addTabViewItem:tab(@"secrets", @"Secrets", secrets, YES)];
 		[tabs addTabViewItem:tab(@"peers", @"Peers", peersView, YES)];
 		[tabs addTabViewItem:tab(@"security", @"Security", security, YES)];
+		[tabs addTabViewItem:tab(@"signin", @"Sign-In", signIn, NO)];
 		[tabs addTabViewItem:tab(@"logs", @"Logs", logs, NO)];
 		[tabs addTabViewItem:tab(@"tweaks", @"Tweaks", tweaks, NO)];
 		NSSize content = NSZeroSize;
@@ -2370,7 +2674,7 @@ char *lsl_preferences(const char *json, int *result) {
 		[c dirModeChanged:nil]; // and the keys' access
 		[c httpsChanged];
 		NSString *first = string(in, @"tab");
-		if ([@[ @"keys", @"secrets", @"peers", @"security", @"logs", @"tweaks" ] containsObject:first]) {
+		if ([@[ @"keys", @"secrets", @"peers", @"security", @"signin", @"logs", @"tweaks" ] containsObject:first]) {
 			[tabs selectTabViewItemWithIdentifier:first];
 		}
 
@@ -2389,6 +2693,7 @@ char *lsl_preferences(const char *json, int *result) {
 		                                     : [shown isEqual:@"secrets"] ? (NSView *)c.vars.table
 		                                     : [shown isEqual:@"peers"] ? (NSView *)c.peers.table
 		                                     : [shown isEqual:@"security"] ? (NSView *)c.corsRestrict
+		                                     : [shown isEqual:@"signin"] ? (NSView *)c.sessionIdle.slider
 		                                     : [shown isEqual:@"logs"]  ? (NSView *)c.launcherLog
 		                                     : [shown isEqual:@"tweaks"] ? (NSView *)clearAfter
 		                                                                 : (NSView *)c.binary;
@@ -2436,6 +2741,10 @@ char *lsl_preferences(const char *json, int *result) {
 			@"httpsCertificate" : c.httpsCert.stringValue,
 			@"httpsKey" : c.httpsKey.stringValue,
 			@"httpsLinkHost" : c.httpsLink.stringValue,
+			@"sessionTTL" : @(c.sessionIdle.current),
+			@"sessionMaxLifetime" : @(c.sessionLife.current),
+			@"sessionKeep" : c.sessionKeep.state == NSControlStateValueOn ? @YES : @NO,
+			@"sessionSecret" : [c sessionSecretValue],
 			@"launcherLog" : c.launcherLog.stringValue,
 			@"llamaSwapLog" : c.logMode.selectedItem.representedObject ?: @"launcher",
 			@"llamaSwapLogFile" : c.ownLog.stringValue,

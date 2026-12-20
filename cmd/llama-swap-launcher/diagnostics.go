@@ -257,7 +257,8 @@ func (a *app) diagnosticSummary(p prefs.Prefs, secrets map[string]string) string
 		line("Extra arguments", "%s", strings.Join(p.Args, " "))
 	}
 	line("Listen", "%s", p.ListenAddr())
-	line("HTTPS", "%s", describeHTTPSForDiagnostics(p, st)) // TODO item 35
+	line("HTTPS", "%s", describeHTTPSForDiagnostics(p, st))         // TODO item 35
+	line("Browser sign-in", "%s", describeSessionForDiagnostics(p)) // TODO item 97
 	launcher, output := a.logs.paths()
 	line("Logs", "launcher %s; llama-swap's output %s", launcher, describeOutput(p.LogMode(), output))
 	line("Launch at login", "%v", macos.LoginItem() == macos.LoginItemEnabled)
@@ -280,6 +281,23 @@ func authKeysLeftOut(b []byte) []byte {
 }
 
 var authKeyLine = regexp.MustCompile(`(?m)^(\s*-?\s*key:\s*).*$`)
+
+// describeSessionForDiagnostics says how long browsers stay signed in to
+// llama-swap's web UI, as the Sign-In tab sets it (TODO item 97), and
+// whether a sign-in outlasts a restart; the secret itself never.
+func describeSessionForDiagnostics(p prefs.Prefs) string {
+	if !p.ManagesUISession() {
+		return "llama-swap's own config or defaults (the config folder isn't the managed one)"
+	}
+	limit := func(m int) string {
+		if m == 0 {
+			return "none"
+		}
+		return prefs.DescribeMinutes(m)
+	}
+	s := p.UISession
+	return fmt.Sprintf("idle limit %s, lifetime limit %s; kept across restarts: %v", limit(s.TTL()), limit(s.MaxLifetime()), s.KeepSignedIn)
+}
 
 // describeKeysForDiagnostics says how many API keys there are, how many
 // limited, and how the running llama-swap gets them.

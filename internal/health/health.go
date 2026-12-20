@@ -46,6 +46,11 @@ const PauseVersion = 268
 // app's preferences still decide whether one does (followPause).
 const PauseKeptVersion = 285
 
+// UISessionVersion is the first llama-swap release with ui.session: how
+// long a browser stays signed in to its web UI, and a secret that keeps it
+// signed in across restarts (TODO item 97). Older ones ignore it.
+const UISessionVersion = 285
+
 // AuthFileVersion is the first llama-swap release with auth hooks and an
 // authFile, whose keys can each have their own access (TODO item 96), and
 // HashedKeysVersion the first whose authFile takes a key's SHA-256 in

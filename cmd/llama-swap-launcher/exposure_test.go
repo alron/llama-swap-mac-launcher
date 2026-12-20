@@ -159,6 +159,33 @@ func TestManagedFiles(t *testing.T) {
 
 func seconds(n int) *int { return &n }
 
+// ui.yaml has only what isn't llama-swap's default (TODO item 97), and the
+// secret by the variable that carries it; nothing without the managed
+// folder.
+func TestUIFile(t *testing.T) {
+	file := func(s prefs.UISession, mode string) string {
+		return string(managedFiles(prefs.Prefs{ConfigDirMode: mode, UISession: s}, keysEnv, "")["ui.yaml"])
+	}
+	for _, tt := range []struct {
+		name string
+		s    prefs.UISession
+		want string
+	}{
+		{"nothing set", prefs.UISession{}, managedHeader},
+		{"the defaults, set by hand", prefs.UISession{TTLMinutes: seconds(prefs.DefaultSessionTTL), MaxLifetimeMinutes: seconds(prefs.DefaultSessionMaxLifetime)}, managedHeader},
+		{"all", prefs.UISession{TTLMinutes: seconds(15), MaxLifetimeMinutes: seconds(0), KeepSignedIn: true},
+			managedHeader + "ui:\n  session:\n    ttl: \"15m\"\n    maxLifetime: \"0s\"\n    secret: \"${env.LLSL_UI_SESSION_SECRET}\"\n"},
+		{"days", prefs.UISession{MaxLifetimeMinutes: seconds(90 * 24 * 60)}, managedHeader + "ui:\n  session:\n    maxLifetime: \"2160h\"\n"},
+	} {
+		if got := file(tt.s, prefs.ConfigDirManaged); got != tt.want {
+			t.Errorf("%s: got\n%s\nwant\n%s", tt.name, got, tt.want)
+		}
+	}
+	if got := file(prefs.UISession{TTLMinutes: seconds(15), KeepSignedIn: true}, prefs.ConfigDirOwn); got != managedHeader {
+		t.Errorf("without the managed folder: got %q", got)
+	}
+}
+
 func TestSecurityFile(t *testing.T) {
 	p := prefs.Prefs{ConfigDirMode: prefs.ConfigDirManaged, CORS: prefs.CORS{
 		Restrict: true, AllowedOrigins: []string{"http://localhost:3000", "https://app.example.com"}, AllowPrivateNetwork: true, MaxAge: seconds(600),

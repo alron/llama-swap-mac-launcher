@@ -16,14 +16,21 @@ import (
 	"github.com/alron/llama-swap-mac-launcher/internal/prefs"
 )
 
-// secretVariables returns the variables p keeps secret: its API keys, then
-// its secret environment variables.
+// secretVariables returns the variables p keeps secret: its API keys, its
+// secret environment variables, then the browser sign-in secret while
+// sign-ins are kept across restarts (TODO item 97), whether or not the
+// managed folder, which gives it to llama-swap, is in use: switching
+// folders mustn't lose it.
 func secretVariables(p prefs.Prefs) []string {
 	var vars []string
 	for _, name := range p.APIKeys {
 		vars = append(vars, prefs.KeyPrefix+name)
 	}
-	return append(vars, p.SecretEnv...)
+	vars = append(vars, p.SecretEnv...)
+	if p.UISession.KeepSignedIn {
+		vars = append(vars, prefs.SessionSecretVariable)
+	}
+	return vars
 }
 
 // secretEnv reads p's secrets from the keychain, as variables for
@@ -87,6 +94,9 @@ func saveSecrets(old, secrets map[string]string) error {
 
 // secretTab names the Settings tab where the secret v is set.
 func secretTab(v string) string {
+	if v == prefs.SessionSecretVariable {
+		return "Sign-In"
+	}
 	if strings.HasPrefix(v, prefs.KeyPrefix) {
 		return "API Keys"
 	}
@@ -96,6 +106,9 @@ func secretTab(v string) string {
 // describeSecret names a secret by its variable, for messages and the
 // keychain item's label.
 func describeSecret(v string) string {
+	if v == prefs.SessionSecretVariable {
+		return "browser sign-in secret"
+	}
 	if strings.HasPrefix(v, prefs.KeyPrefix) {
 		return "llama-swap API key " + v
 	}

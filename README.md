@@ -458,7 +458,9 @@ environment variables (a table, with **+** and **−**), and the settings below;
 what each may use (see [API keys](#api-keys)), the **Secrets** tab secret
 environment variables, the **Peers** tab the peers the app manages (see
 [Peers](#peers)), the **Security** tab which web pages may use llama-swap
-(see [Web pages](#web-pages)) and HTTPS (see [HTTPS](#https)), the **Logs** tab where the logs go (see
+(see [Web pages](#web-pages)) and HTTPS (see [HTTPS](#https)), the **Sign-In**
+tab how long browsers stay signed in to llama-swap's web UI (see
+[Browser sign-in](#browser-sign-in)), the **Logs** tab where the logs go (see
 below), and the **Tweaks** tab settings that fit no other tab: whether
 problems come as macOS notifications (see [Notifications](#notifications)),
 whether the app checks daily for a newer release, and restarts into one
@@ -502,6 +504,7 @@ misspelling, is reported as an error rather than ignored.
 | `manageApiKeys` | `false` | With the managed folder, give llama-swap the API keys, so it requires them: as its `apiKeys`, or from llama-swap v282 (v281 with a key limited) as `auth:` hooks with the keys in `auth.yaml`. See [API keys](#api-keys). |
 | `peers` | `[]` | The peers the app manages, each with `name`, `url`, `keyVariable` (a secret variable, or `""`), `models` (from those it lists), `customModels` (added with **Add**; only written when there are some), optionally `timeouts` (`responseHeader`, `connect`, `keepalive`, in seconds, as llama-swap names them), and `"disabled": true` for one that's turned off. Used with the managed folder; see [Peers](#peers). |
 | `cors` | off | Which web pages may use llama-swap: `restrict`, `allowedOrigins`, `allowCredentials`, `allowPrivateNetwork` and `maxAge`, as llama-swap's `security.cors` names them. Used with the managed folder; see [Web pages](#web-pages). |
+| `uiSession` | not set | How long browsers stay signed in to llama-swap's web UI (v285): `ttlMinutes` (unused this long, signed out) and `maxLifetimeMinutes` (signed out this long after signing in), each `0` for never or at least `5`, the second no shorter than the first, and not set for llama-swap's defaults (7 and 30 days); and `keepSignedIn`, to stay signed in when llama-swap restarts, with a secret kept in the keychain. Used with the managed folder; see [Browser sign-in](#browser-sign-in). Only written once something's set. |
 | `args` | `[]` | Extra llama-swap arguments, for flags newer than the app. Settings shows them, greyed out, on the General tab when there are any, but they're changed here. Not `-config`, `-listen`, `-config-dir`, `-watch-config` or the TLS flags, which are settings (`https` for the TLS flags), nor `-validate`, `-version` or `-listen-tailcat` (a second listener, which the app can't watch); a file with one doesn't load. A `-watch-config` here from an earlier version becomes `watchConfig` when the file is read. |
 | `env` | `{}` | Environment variables for llama-swap and the commands its config runs, e.g. `{"HF_TOKEN": "…"}`. Values are used exactly as typed, quotes included; for a path with spaces, see [Good to know](#good-to-know). |
 | `autoStart` | `true` | Start llama-swap when the app opens. |
@@ -814,10 +817,12 @@ showing what.
   llama-swap as it was.
 - With keys set, **Open llama-swap UI** opens llama-swap's sign-in page:
   enter one of the keys, which a password manager can fill. A limited key
-  needs the web UI box ticked to sign in. The browser
-  stays signed in until the key is removed or llama-swap restarts; a config
-  reload keeps it signed in. A llama-swap older than v281 has your browser
-  ask instead: any user name, and one of the keys as the password.
+  needs the web UI box ticked to sign in. The browser stays signed in until
+  the key is removed, until llama-swap restarts, or from v285, until the
+  times on the Sign-In tab are up, and, if you choose, across restarts
+  too (see [Browser sign-in](#browser-sign-in)); a config reload keeps it
+  signed in. A llama-swap older than v281 has your browser ask instead: any
+  user name, and one of the keys as the password.
 - **The app checks.** Once llama-swap is ready, it asks it, without a key,
   for something that needs one. If llama-swap answers, the menu and
   `llsl status` (`warning`) say so when it matters: the app has keys that
@@ -830,6 +835,39 @@ showing what.
   read it with your permission. While llama-swap runs, the keys it gets
   through its environment are there, where your own programs could read
   them: with v282 and the app giving it the keys, only the app's own.
+
+### Browser sign-in
+
+From llama-swap v285, the **Sign-In** tab sets how long a browser stays
+signed in to llama-swap's web UI, with **Config folder** set to **Managed by
+the app**. It matters only while llama-swap requires an API key: with
+none, there's nothing to sign in to.
+
+- **Sign out when unused for:** a browser that hasn't used the UI for this
+  long is signed out; using it renews the time. From 5 minutes to 365
+  days, or **Never**. llama-swap's default is 7 days.
+- **Sign out in any case after:** however much it's used, a browser is
+  signed out this long after signing in. llama-swap's default is 30 days.
+  It's never shorter than the time above: moving one slider past the other
+  moves both.
+- **Keep browsers signed in when llama-swap restarts:** without it,
+  llama-swap seals its sign-in cookies with a key it makes each time it
+  starts, so every restart signs browsers out, the restarts the app offers
+  after a Save included. Ticked, the app makes a random secret (or paste
+  your own: at least 32 characters), keeps it in your login keychain, and
+  gives it to llama-swap in the variable `LLSL_UI_SESSION_SECRET`, so
+  browsers stay signed in. llama-swaps given the same secret take each
+  other's sign-ins. **Generate** makes a new one, which signs every browser
+  out once; **Show** and **Copy** work as they do for keys. Unticking it
+  forgets the secret.
+
+The app writes these into llama-swap's `ui.session`, in `ui.yaml` in its
+config folder, each only when it isn't llama-swap's default. Your own
+config can set `ui.session` instead, with the tab left at the defaults; set
+differently in both, llama-swap won't load, and Start and Restart say so.
+Changing the times takes effect when llama-swap rereads its config;
+changing the secret needs a restart, which the app offers. A llama-swap
+older than v285 ignores all of it, and the tab is greyed out.
 
 ### Secret environment variables
 
@@ -1026,7 +1064,7 @@ Tweaks) does it for you, and again at every startup. Set it in whole GB.
 | Preferences, the managed config folder (`llama-swap.d`), the API keys' file (`auth.yaml`), control socket, pidfile, a kept pause (`paused`), the last update check | `~/Library/Application Support/com.my-wang.llama-swap-launcher/` |
 | macOS's own preferences file for the app (the file chooser's size and last folder) | `~/Library/Preferences/com.my-wang.llama-swap-launcher.plist` |
 | The GPU memory limit's helper | Its limit in `/Library/Application Support/com.my-wang.llama-swap-launcher.wired-limit/`, its log in `/Library/Logs/com.my-wang.llama-swap-launcher.wired-limit.log`; root's (see [GPU memory](#gpu-memory)). |
-| API keys and secret variables | Your login keychain, as "Llama Swap Launcher: llama-swap API key LLSL_…" and "Llama Swap Launcher: secret environment variable …" (Keychain Access can show and delete them). |
+| API keys, secret variables and the browser sign-in secret | Your login keychain, as "Llama Swap Launcher: llama-swap API key LLSL_…", "Llama Swap Launcher: secret environment variable …" and "Llama Swap Launcher: browser sign-in secret" (Keychain Access can show and delete them). |
 
 ## Good to know
 

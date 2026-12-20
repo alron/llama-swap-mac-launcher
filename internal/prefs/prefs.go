@@ -66,6 +66,9 @@ type Prefs struct {
 	// without it is one an older app, which refuses keys it doesn't know,
 	// still reads.
 	HTTPS HTTPS `json:"https,omitzero"`
+	// UISession is how long browsers stay signed in to llama-swap's web UI
+	// (TODO item 97; session.go).
+	UISession UISession `json:"uiSession,omitzero"`
 	// Env adds to, or overrides, the environment llama-swap starts with.
 	Env map[string]string `json:"env"`
 	// AutoStart starts llama-swap when the app launches.
@@ -710,6 +713,8 @@ func (p Prefs) Validate() error {
 			return fmt.Errorf("apiKeys: %q can only have capital letters, digits and underscores", name)
 		case seen[name]:
 			return fmt.Errorf("apiKeys: %s is listed twice", name)
+		case name == sessionKeyName:
+			return fmt.Errorf("apiKeys: %s%s is kept for the browser sign-in secret (the Sign-In tab); give the key another name", KeyPrefix, name)
 		}
 		seen[name] = true
 	}
@@ -750,6 +755,9 @@ func (p Prefs) Validate() error {
 		return err
 	}
 	if err := p.checkHTTPS(); err != nil {
+		return err
+	}
+	if err := p.checkUISession(); err != nil {
 		return err
 	}
 	if p.AppAPIKey != "" && !seen[p.AppAPIKey] {

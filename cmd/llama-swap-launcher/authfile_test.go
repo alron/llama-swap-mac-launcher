@@ -2,6 +2,7 @@ package main
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -201,6 +202,23 @@ func TestLlamaSwapSecrets(t *testing.T) {
 	if maps.Equal(env, llamaSwapSecrets(added, addedValues, keysEnv)) {
 		t.Error("as apiKeys, a new key isn't in llama-swap's environment")
 	}
+	// The browser sign-in secret, while it's kept (TODO item 97), and only
+	// with the managed folder, whose ui.yaml names it.
+	kept := p
+	kept.UISession.KeepSignedIn = true
+	keptValues := maps.Clone(values)
+	keptValues[prefs.SessionSecretVariable] = "s3cret"
+	if got := llamaSwapSecrets(kept, keptValues, keysHashed); got[prefs.SessionSecretVariable] != "s3cret" {
+		t.Errorf("kept: got %v, want the sign-in secret", got)
+	}
+	kept.ConfigDirMode = prefs.ConfigDirOwn
+	if got := llamaSwapSecrets(kept, keptValues, keysHashed); got[prefs.SessionSecretVariable] != "" {
+		t.Errorf("without the managed folder: got %v", got)
+	}
+	if !slices.Contains(secretVariables(kept), prefs.SessionSecretVariable) {
+		t.Error("the keychain loses the secret when the folder isn't the managed one")
+	}
+
 	// Another key for the app does need one.
 	other := p
 	other.AppAPIKey = "FULL"
@@ -212,6 +230,11 @@ func TestLlamaSwapSecrets(t *testing.T) {
 func TestExplainInvalid(t *testing.T) {
 	err := explainInvalid(errTest("config validation failed: apiKeys and auth cannot both be set"))
 	if err == nil || !strings.Contains(err.Error(), "Keep them in one place") {
+		t.Errorf("got %v", err)
+	}
+	// v285's wording, for a lifetime set in both (TODO item 97).
+	err = explainInvalid(errTest(`config validation failed: conflict at "ui.session.ttl": /x/llama-swap.d/ui.yaml sets a different value than a previous source`))
+	if err == nil || !strings.Contains(err.Error(), "Sign-In") {
 		t.Errorf("got %v", err)
 	}
 	if explainInvalid(nil) != nil {
