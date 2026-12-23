@@ -3,6 +3,13 @@
 What changed in each release. Versions before 0.2.1 were shared privately,
 not published; they're listed for people who had them.
 
+## Unreleased
+
+- Tested with llama-swap v286. Its video jobs (`/v1/videos`) count as
+  requests in flight until their results are downloaded, so Restart on
+  update, a renewed certificate's restart, and `llsl restart` and `stop`
+  without `-force` wait for them, as for any request.
+
 ## 0.3.10 (2026-12-19)
 
 - **A Sign-In tab, for how long browsers stay signed in to llama-swap's

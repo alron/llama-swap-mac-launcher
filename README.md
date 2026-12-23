@@ -20,7 +20,7 @@ The app doesn't include llama-swap; install that separately.
 ## Requirements
 
 - macOS 15 or later, Apple Silicon.
-- llama-swap v252 or later (tested with v285), and whatever its config runs
+- llama-swap v252 or later (tested with v286), and whatever its config runs
   (such as llama.cpp's `llama-server`). With Homebrew, as
   [llama-swap's README](https://github.com/mostlygeek/llama-swap/blob/main/README.md)
   describes:
@@ -282,7 +282,10 @@ Flags can be written with one dash or two.
   so does `unload` if one of the requests is for that model (`-all`, and
   `pause`: for any of this Mac's models). They say what's in flight, such as "1 request
   (gemma4-31b-q8 for 1m12s)", do nothing, and exit 7, so one script or agent
-  doesn't cut off another's work. `-force` goes ahead anyway; llama-swap then
+  doesn't cut off another's work. From llama-swap v286, a video job
+  (`/v1/videos`) counts as a request until its result is downloaded, and so
+  holds back Restart on update and a renewed certificate's restart too.
+  `-force` goes ahead anyway; llama-swap then
   waits for its requests for up to 15 seconds before the app stops it and
   everything it started. If the app can't see llama-swap (it isn't
   answering, say), they go ahead, so a stuck llama-swap can always be
